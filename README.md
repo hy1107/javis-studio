@@ -199,7 +199,10 @@ irm https://claude.ai/install.ps1 | iex
 
 ## 寫作 Skill
 
-在專案裡按「匯出」→「寫作指令」，選 Skill 的地方旁邊就有「管理 Skill…」（第一次是「上傳或新增 Skill…」）。Skill 是所有專案共用的。
+Skill 是所有專案共用的，有兩個地方可以管理：
+
+- **主頁的「寫作 Skill」區塊**：列出所有 Skill、字數、更新時間和用在哪些專案，可以新增、上傳、編輯、刪除。
+- **專案裡「匯出」→「寫作指令」**：選 Skill 的地方旁邊就有「管理 Skill…」。
 
 - **上傳**：`.md`，或整個 `.skill`／`.zip` 壓縮檔。Paper Javis 會讀出 SKILL.md，以及裡面的其他 .md（例如 references）。
 - **新增、編輯**：也可以直接在 Paper Javis 裡寫你的寫作規則。
