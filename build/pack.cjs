@@ -5,7 +5,7 @@ const { packager } = require('@electron/packager');
     dir: process.env.PJ_SRC || require('path').join(__dirname, '..'), out: require('path').join(__dirname, '..', 'out'), overwrite: true,
     platform: process.argv[2] || 'darwin', arch: process.argv[3] || 'arm64', electronVersion: '45.6.1',
     name: 'Paper Javis', executableName: 'Paper Javis', appBundleId: 'com.paperjavis.app',
-    appCategoryType: 'public.app-category.productivity', appVersion: '1.3.1', buildVersion: '1',
+    appCategoryType: 'public.app-category.productivity', appVersion: '1.4.0', buildVersion: '1',
     appCopyright: 'Paper Javis', icon: (process.argv[2]==='win32'?undefined:require('path').join(__dirname, 'icon.icns')), asar: true, prune: true, ignore: [/^\/build($|\/)/, /^\/out($|\/)/, /^\/\.git/, /^\/README\.md$/], quiet: false,
     extendInfo: { NSHumanReadableCopyright: 'Paper Javis' },
   });
