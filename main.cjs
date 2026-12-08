@@ -1001,7 +1001,8 @@ if (IS_ELECTRON) {
       win.on('closed', () => { win = null; });
       app.on('activate', () => { if (!win) { win = createWindow(port); win.on('closed', () => { win = null; }); } });
     });
-    app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+    // 關掉視窗就完全結束（Mac 也是），更新時才不會有舊版留在背景；沒翻完的論文下次打開會接著翻
+    app.on('window-all-closed', () => app.quit());
   }
 } else if (require.main === module) {
   // 不經 Electron 直接用 node 執行（測試用）：node main.cjs [port]
