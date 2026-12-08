@@ -11,7 +11,7 @@ const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
 if (vi) {
   const l = { lang: 1033, codepage: 1200 };
   vi.setStringValues(l, { ProductName: 'Paper Javis', FileDescription: 'Paper Javis', CompanyName: 'Paper Javis', OriginalFilename: 'Paper Javis.exe', InternalName: 'Paper Javis', LegalCopyright: 'Paper Javis' });
-  vi.setFileVersion(1, 5, 2, 0, 1033); vi.setProductVersion(1, 5, 2, 0, 1033);
+  vi.setFileVersion(1, 5, 3, 0, 1033); vi.setProductVersion(1, 5, 3, 0, 1033);
   vi.outputToResourceEntries(res.entries);
 }
 res.outputResource(exe);

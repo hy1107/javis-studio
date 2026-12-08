@@ -1,7 +1,7 @@
 {
   "name": "paper-javis",
   "productName": "Paper Javis",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "用泡泡搭論文架構的工作站",
   "main": "main.cjs",
   "author": "Paper Javis",
