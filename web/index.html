@@ -395,7 +395,7 @@ function issues(T){const L=[];const touched=new Set();T.edges.forEach(e=>{touche
 
 /* ---------- render: top & tabs ---------- */
 function renderTop(){$('.app').classList.toggle('home',!P&&!opening);$('#projNameT').textContent=P?(P.meta.name||'未命名專案'):opening?'載入中…':'';
- const ib=$('#impBtn');ib.textContent=P?'匯入流程圖':'匯入專案';ib.title=P?'把 draw.io 流程圖或 md 文件轉成泡泡，加到這個專案':'從備份檔還原專案，或把 draw.io 流程圖／md 文件建成新專案';
+ const ib=$('#impBtn');ib.textContent=P?'匯入流程圖':'匯入專案';ib.title=P?'把 draw.io 流程圖或 md 文件轉成泡泡，加到這個專案':'選 .json 備份檔，把專案還原回來';
  $('#projName').disabled=!P;$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
 function renderTabs(){const el=$('#tabs');if(!P){el.innerHTML='';return}
  el.innerHTML=P.meta.tabs.map(t=>`<button class="tab${t.id===tid?' on':''}" data-tab="${esc(t.id)}">${t.sec?`<b>${esc(t.sec)}</b>`:''}${esc(t.name||'未命名')}<span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span>${P.meta.tabs.length>1?`<span class="tclose" data-tclose="${esc(t.id)}" role="button" tabindex="-1" aria-label="刪除頁籤 ${esc(t.name||'未命名')}" title="刪除這個頁籤">×</span>`:''}</button>`).join('')+'<button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'}
@@ -918,8 +918,14 @@ function normalizeProposal(p){const tabs=(p.tabs||[]).map(t=>{const keys=new Set
 
 /* ---------- import UI ---------- */
 let imp=null,impAc=null;
-function openImport(){imp=null;openModal(`${P?head('匯入流程圖',`把 draw.io 流程圖或 Markdown 文件轉成泡泡，先預覽再加到「${esc(P.meta.name||'這個專案')}」`):head('匯入專案','選 Paper Javis 的備份檔還原專案，或把 draw.io 流程圖／Markdown 文件建成新專案')}<div id="impBody"></div>`);impHome()}
-function impHome(msg){const box=$('#impBody');if(!box)return;box.innerHTML=`<label class="drop" id="drop" for="impFile"><b>選擇檔案或拖曳到這裡</b><br><span class="hint">.drawio、含繪圖副本的 .drawio.png／.svg、.xml、.md，或備份檔 .json</span></label><input id="impFile" type="file" accept=".drawio,.xml,.png,.svg,.md,.markdown,.txt,.json" style="display:none">
+function openImport(){imp=null;openModal(`${P?head('匯入流程圖',`把 draw.io 流程圖或 Markdown 文件轉成泡泡，先預覽再加到「${esc(P.meta.name||'這個專案')}」`):head('匯入專案','選 Paper Javis 的 .json 備份檔，把專案還原回來')}<div id="impBody"></div>`);impHome()}
+function impHome(msg){const box=$('#impBody');if(!box)return;
+ if(!P){box.innerHTML=`<label class="drop" id="drop" for="impFile"><b>選擇備份檔或拖曳到這裡</b><br><span class="hint">Paper Javis 的 .json 備份檔：iCloud 雲碟「Paper Javis 備份」資料夾裡的檔案，或別台 Paper Javis 下載的專案檔</span></label><input id="impFile" type="file" accept=".json,application/json" style="display:none">
+  ${msg?`<div class="warnbox">${esc(msg)}</div>`:''}<p class="hint" style="margin-top:12px">還原會加成新的專案，不會覆蓋現有的專案。要把 draw.io 流程圖或 md 轉成泡泡，請打開專案後按「匯入流程圖」。</p>`;
+  const inp=$('#impFile'),dr=$('#drop');inp.onchange=()=>inp.files[0]&&impFile(inp.files[0]);
+  dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('over')});dr.addEventListener('dragleave',()=>dr.classList.remove('over'));
+  dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');const f=e.dataTransfer.files[0];f&&impFile(f)});return}
+ box.innerHTML=`<label class="drop" id="drop" for="impFile"><b>選擇檔案或拖曳到這裡</b><br><span class="hint">.drawio、含繪圖副本的 .drawio.png／.svg、.xml 或 .md</span></label><input id="impFile" type="file" accept=".drawio,.xml,.png,.svg,.md,.markdown,.txt" style="display:none">
  ${msg?`<div class="warnbox">${esc(msg)}</div>`:''}
  <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">或直接貼上 Markdown</summary><textarea id="impPaste" rows="8" style="margin-top:8px" placeholder="貼上 md 內容"></textarea><div class="row"><button id="impPasteGo">轉換</button></div></details>
  <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">給 Claude Code 的指令：讓它產生可以直接匯入的 md</summary><p class="hint">把這段貼給 Claude Code，它會讀你的專案並寫出固定格式的 bubbles.md，匯入時不需要 AI 轉換，種類、連線、公式都會照寫的放好。</p>
@@ -945,7 +951,10 @@ async function restoreFull(j){const list=(j.projects||[]).filter(p=>p&&p.meta);i
   try{for(const pj of list){const{meta,tabs,refs}=prepRestore(pj,taken);await store.saveMeta(meta);for(const t of Object.values(tabs))await store.saveTab(meta.id,t);for(const r of Object.values(refs))await store.saveRef(meta.id,r);projects.push(clone(meta));first=first||meta.id}
    closeModal();await openProject(first)}catch(er){const m=$('#rfMsg');if(m){m.style.color='var(--bad)';m.textContent='還原失敗：'+(er.message||'')}go.disabled=false;go.textContent='再試一次'}}}
 const baseName=n=>n.replace(/\.(drawio\.)?(drawio|xml|png|svg|md|markdown|txt)$/i,'').replace(/_+$/,'')||'匯入';
-async function impFile(f){const box=$('#impBody');box.innerHTML='<p class="hint">讀取中…</p>';
+async function impFile(f){const box=$('#impBody');
+ if(!P&&!/\.json$/i.test(f.name))return impHome('主頁只能匯入 Paper Javis 的備份檔（.json）。draw.io 或 md 請先打開一個專案，再按「匯入流程圖」。');
+ if(P&&/\.json$/i.test(f.name))return impHome('專案裡只能匯入流程圖。要還原 .json 備份檔，請回主頁按「匯入專案」。');
+ box.innerHTML='<p class="hint">讀取中…</p>';
  try{if(/\.(md|markdown|txt)$/i.test(f.name))return impMd(await f.text(),f.name);
   if(/\.json$/i.test(f.name)){let j;try{j=JSON.parse(await f.text())}catch(_){throw{message:'這個 JSON 檔讀不出來'}}if(j&&j.schema==='paper-javis-fullbackup/v1')return restoreFull(j);if(!j||!['paper-javis-backup/v1','paper-javis-project-backup/v1'].includes(j.schema)||!j.meta)throw{message:'這不是 Paper Javis 的備份檔'};return restoreBackup(j)}
   const pages=await drawioPages(await drawioXml(f));const tabs=pages.map((pg,i)=>pageToTab(pg,baseName(f.name)+(pages.length>1?` ${i+1}`:''))).filter(Boolean);
@@ -1152,7 +1161,7 @@ function renderHome(){const el=$('#home');if(!store){el.innerHTML='<div class="h
  const k=hSortKey(),list=[...projects].sort(k==='name'?(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'zh-Hant'):k==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):(a,b)=>pTime(b)-pTime(a));
  const bkOn=homeBk&&homeBk.enabled&&homeBk.dir,st=claudeSt;
  el.innerHTML=`<div class="hw"><div class="hh"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
- ${list.length?`<div class="pgrid">${list.map(cardHTML).join('')}</div>`:`<div class="hempty"><h2>開始你的第一個論文專案</h2><p>每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。也可以直接匯入 draw.io 流程圖或 md 文件。</p><div class="act"><button class="pri" id="e-new">建立新專案</button><button id="e-imp">匯入檔案</button><button id="e-sample">載入範例</button></div></div>`}
+ ${list.length?`<div class="pgrid">${list.map(cardHTML).join('')}</div>`:`<div class="hempty"><h2>開始你的第一個論文專案</h2><p>每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。建立專案後，也可以在專案裡匯入 draw.io 流程圖或 md 文件。</p><div class="act"><button class="pri" id="e-new">建立新專案</button><button id="e-imp">從備份還原</button><button id="e-sample">載入範例</button></div></div>`}
  ${homeTrash.length?`<div class="hsec"><h3>最近刪除（${homeTrash.length}）</h3><p class="hint" style="margin:-4px 0 6px">刪除的專案會保留 30 天，之後自動清掉。</p>${homeTrash.map(t=>`<div class="trow"><span class="n">${esc(t.name)}<span class="hint">　${t.nodes} 個泡泡 · ${t.refs} 篇文獻</span></span><span class="hint">${esc(fmtWhen(t.deletedAt))}刪除 · 還剩 ${Math.max(0,Math.ceil((t.expiresAt-Date.now())/864e5))} 天</span><button data-untrash="${esc(t.id)}">救回</button></div>`).join('')}</div>`:''}
  <div class="hstat"><span>自動備份：${bkOn?(homeBk.lastError?'<b style="color:var(--bad)">上次失敗</b>':`已開啟，上次檢查 ${esc(fmtAgo(homeBk.last))}`):'<b style="color:var(--warn)">未開啟</b>'}<button id="hBk">${bkOn?'設定':'開啟'}</button></span>
  <span>Claude Code：${st?(st.found?'已連上':'<b style="color:var(--warn)">沒有找到</b>'):'偵測中…'}</span></div></div>`;
