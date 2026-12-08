@@ -1302,7 +1302,7 @@ function imgRender(){const box=$('#imgBody');if(!box)return;const S=imgScene();i
 
 /* ---------- tabs & projects ---------- */
 $('#tabs').addEventListener('click',e=>{const x=e.target.closest('[data-tclose]');if(x&&P){e.stopPropagation();return confirmDelTab(x.dataset.tclose)}const b=e.target.closest('[data-tab]');if(!b||!P)return;const id=b.dataset.tab;if(b.querySelector('.tedit'))return;if(id==='@papers'||id==='@submit'){view=id==='@papers'?'papers':'submit';sel=null;return renderAll()}
- if(id===tid&&view!=='papers'){if(e.detail>=2)editTabName(id);return}view='canvas';
+ if(id===tid&&view==='canvas'){if(e.detail>=2)editTabName(id);return}view='canvas';
  if(id==='+'){let nm='新頁籤',k=2;while(P.meta.tabs.some(x=>x.name===nm))nm='新頁籤 '+(k++);const t={id:uid('t'),sec:'',name:nm};P.meta.tabs.push(t);P.tabs[t.id]={id:t.id,goal:'',nodes:[],edges:[],frames:[]};touch('meta');touch('tabs',t.id);tid=t.id;sel=null;renderAll();setTimeout(()=>{const f=$('#t-name');f&&(f.focus(),f.select())},30);return}
  if(sug&&sug.ac)sug.ac.abort();sug=null;tid=id;sel=null;pref(P.meta.id,tid);renderAll();stage.scrollTo(0,0)});
 function pref(pid,t){try{localStorage.setItem('bubble-thesis-pref',JSON.stringify({pid,tid:t||null}))}catch(_){}}
