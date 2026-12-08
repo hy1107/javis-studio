@@ -424,6 +424,24 @@ function pagesDone(pid, rid) {
   const d = path.join(paperDir(pid, rid), 'pages');
   try { return fs.readdirSync(d).map(f => /^(\d+)\.json$/.exec(f)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b); } catch (_) { return []; }
 }
+// 翻譯範圍：all 全文、body 正文（翻到參考文獻那一頁為止）、pages 指定頁（例如 "1-8, 10"）
+function parsePages(s, max) {
+  const out = new Set();
+  for (const part of String(s || '').split(/[,，、\s]+/)) {
+    const m = /^(\d+)(?:\s*[-–~到]\s*(\d+))?$/.exec(part.trim()); if (!m) continue;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let n = Math.max(1, Math.min(a, b)); n <= Math.min(max, Math.max(a, b)); n++) out.add(n);
+  }
+  return out;
+}
+function targetPages(p) {
+  const N = p.pages || 0, r = (p.trans && p.trans.range) || { mode: 'all' }, stop = p.trans && p.trans.stopAt;
+  let list = [];
+  if (r.mode === 'pages') list = [...parsePages(r.pages, N)].sort((a, b) => a - b);
+  else for (let n = 1; n <= N; n++) list.push(n);
+  if (r.mode === 'body' && stop) list = list.filter(n => n <= stop);
+  return list;
+}
 function paperSummary(pid, rid) {
   const p = readPaper(pid, rid);
   if (!p) return null;
@@ -432,7 +450,8 @@ function paperSummary(pid, rid) {
   const t = p.trans || {};
   const busy = queue.some(q => q.pid === pid && q.rid === rid) || running.some(q => q.pid === pid && q.rid === rid);
   return { rid, pages: p.pages || 0, hasPdf, status: p.status || 'unread', lastPage: p.lastPage || 1, addedAt: p.addedAt || 0, source: p.source || '',
-    trans: { state: busy ? 'running' : (t.state === 'running' ? 'paused' : t.state || 'none'), done: done.length, failed: Object.keys(t.failed || {}).filter(n => (t.failed[n] || 0) >= 3).map(Number), error: t.error || '', model: t.model || '' },
+    trans: { state: busy ? 'running' : (t.state === 'running' ? 'paused' : t.state || 'none'), done: done.length, failed: Object.keys(t.failed || {}).filter(n => (t.failed[n] || 0) >= 3).map(Number), error: t.error || '', model: t.model || '',
+      range: t.range || { mode: 'all' }, stopAt: t.stopAt || 0, target: targetPages(p).length, targetDone: (() => { const tg = new Set(targetPages(p)); return done.filter(n => tg.has(n)).length; })() },
     meta: p.meta || null };
 }
 function listPapers(pid) {
@@ -443,8 +462,13 @@ function listPapers(pid) {
 async function savePdf(pid, rid, buf, source) {
   if (!buf || buf.length < 8 || buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error('這不是 PDF 檔');
   if (buf.length > MAX_PDF) throw new Error('PDF 太大（超過 150 MB）');
-  let pages = 0;
-  try { const doc = await pdflib().PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false }); pages = doc.getPageCount(); }
+  let pages = 0, info = null;
+  try {
+    const doc = await pdflib().PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false }); pages = doc.getPageCount();
+    // PDF 檔內的標題與作者（不翻譯的論文也能先有名字）
+    const t = String(doc.getTitle() || '').trim(), a = String(doc.getAuthor() || '').trim();
+    if (t.length >= 8 && !/^(microsoft word|untitled|arxiv|paper|main|manuscript|\S+\.(pdf|docx?|tex|dvi))/i.test(t)) info = { title: t, authors: a.replace(/\s*(,|\band\b)\s*/g, '; ') };
+  }
   catch (e) { throw new Error('讀不出這個 PDF：' + e.message); }
   const d = paperDir(pid, rid);
   cancelPaper(pid, rid);
@@ -454,7 +478,7 @@ async function savePdf(pid, rid, buf, source) {
   fs.writeFileSync(tmp, buf); fs.renameSync(tmp, path.join(d, 'original.pdf'));
   const old = readPaper(pid, rid) || {};
   writePaper(pid, rid, { ...old, pages, size: buf.length, source: source || '', addedAt: Date.now(), status: old.status || 'unread', lastPage: 1, trans: { state: 'none', failed: {} } });
-  return paperSummary(pid, rid);
+  return { ...paperSummary(pid, rid), found: info };
 }
 
 // 把各種寫法（arXiv 編號、DOI、論文網頁、PDF 網址）變成可以下載的 PDF
@@ -550,9 +574,17 @@ function startTranslate(pid, rid, opts = {}) {
   const t = p.trans = p.trans || {};
   t.failed = opts.retryFailed ? {} : (t.failed || {});
   t.state = 'running'; t.error = ''; if (opts.model !== undefined) t.model = opts.model;
+  if (opts.range && ['all', 'body', 'pages'].includes(opts.range.mode)) { t.range = { mode: opts.range.mode, pages: String(opts.range.pages || '').slice(0, 200) }; if (t.range.mode !== 'body') delete t.stopAt; }
+  if (opts.page) { // 只翻某一頁（不在範圍內的頁面也可以）
+    const n = +opts.page;
+    if (!(n >= 1 && n <= (p.pages || 0))) throw new Error('沒有這一頁');
+    delete t.failed[n]; writePaper(pid, rid, p);
+    if (!queue.some(q => q.pid === pid && q.rid === rid && q.n === n) && !running.some(q => q.pid === pid && q.rid === rid && q.n === n)) queue.unshift({ pid, rid, n, explicit: true });
+    return pump();
+  }
   writePaper(pid, rid, p);
   cancelPaper(pid, rid);
-  for (let n = 1; n <= (p.pages || 0); n++) {
+  for (const n of targetPages(p)) {
     if (done.has(n) || (t.failed[n] || 0) >= 3) continue;
     queue.push({ pid, rid, n });
   }
@@ -572,8 +604,8 @@ function pump() {
 function finishCheck(job) {
   if (queue.some(q => q.pid === job.pid && q.rid === job.rid) || running.some(q => q.pid === job.pid && q.rid === job.rid)) return;
   const p = readPaper(job.pid, job.rid); if (!p || !p.trans || p.trans.state !== 'running') return;
-  const done = pagesDone(job.pid, job.rid).length;
-  p.trans.state = done >= (p.pages || 0) ? 'done' : 'partial';
+  const done = new Set(pagesDone(job.pid, job.rid));
+  p.trans.state = targetPages(p).every(n => done.has(n)) ? 'done' : 'partial';
   writePaper(job.pid, job.rid, p);
 }
 const pdfCache = new Map(); // 同一篇連續翻譯時，不用每頁重新讀整個 PDF
@@ -608,6 +640,7 @@ Skip running headers, footers, page numbers, line numbers and watermarks.
 
 Translation rules:
 - Translate faithfully and completely. Do not summarize, omit, explain or add anything.
+- Keep a one-to-one sentence correspondence inside every block: each English sentence becomes exactly one Chinese sentence, in the same order, so the reader can match them. End each Chinese sentence with 。 (or ？／！), and do not merge or split sentences.
 - Inline math stays as LaTeX between single $...$ in both en and zh.
 - Keep citations exactly as written, e.g. [12] or (Kang and McAuley, 2018).
 - Use standard Taiwanese academic terms. On the first appearance of a technical term on this page, add the English in full-width parentheses, e.g. 序列推薦（sequential recommendation）. Keep model, dataset and metric names in English (SASRec, Amazon Reviews, NDCG@10).
@@ -648,6 +681,15 @@ async function translatePage(job) {
   const j = parseBlocks(out);
   if (!j || !j.blocks.length) return failPage(job, '第 ' + n + ' 頁的翻譯格式不對');
   writeJSON(path.join(paperDir(pid, rid), 'pages', n + '.json'), { n, blocks: j.blocks, at: Date.now() });
+  // 正文模式：翻到出現「參考文獻」標題的那一頁就停，後面的頁面（參考文獻、附錄）不翻
+  const isRefHead = b => b.k === 'h' && /^\s*(?:[\dIVX]+\.?\s*)?(references|bibliography|reference|literature cited)\s*$/i.test(b.en);
+  const refStart = j.blocks.some(isRefHead) || j.blocks.filter(b => b.k === 'ref').length >= 3;
+  const cur = readPaper(pid, rid);
+  if (cur && cur.trans && cur.trans.range && cur.trans.range.mode === 'body' && refStart && (!cur.trans.stopAt || n < cur.trans.stopAt)) {
+    cur.trans.stopAt = n; writePaper(pid, rid, cur);
+    for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (q.pid === pid && q.rid === rid && q.n > n && !q.explicit) queue.splice(i, 1); }
+    running.forEach(q => { if (q.pid === pid && q.rid === rid && q.n > n && !q.explicit) q.cancel = true; });
+  }
   if (n === 1 && j.meta && typeof j.meta === 'object') {
     const q = readPaper(pid, rid);
     if (q && !q.meta) { q.meta = Object.fromEntries(['title', 'authors', 'year', 'venue', 'abstract'].map(k => [k, String(j.meta[k] || '').trim()])); writePaper(pid, rid, q); }
@@ -659,7 +701,7 @@ function failPage(job, msg, fatal) {
   t.failed[job.n] = fatal ? 3 : (t.failed[job.n] || 0) + 1;
   t.lastPageError = String(msg).slice(0, 300);
   writePaper(job.pid, job.rid, p);
-  if (t.failed[job.n] < 3 && t.state === 'running') queue.push({ pid: job.pid, rid: job.rid, n: job.n }); // 排到最後再試
+  if (t.failed[job.n] < 3 && t.state === 'running' && (job.explicit || targetPages(p).includes(job.n))) queue.push({ pid: job.pid, rid: job.rid, n: job.n, explicit: job.explicit }); // 排到最後再試
 }
 // 重新打開 app 時，把翻譯到一半的論文接著翻
 function resumeTranslations() {
@@ -734,6 +776,44 @@ async function readRaw(req, max) {
     req.on('error', reject);
   });
 }
+// 主頁用：所有專案（含「未分專案」）的論文
+function allPapers() {
+  const out = [];
+  for (const meta of listProjects()) {
+    const refs = listDir(path.join(PROJ, meta.id, 'refs'));
+    for (const [rid, s] of Object.entries(listPapers(meta.id))) {
+      if (!s.hasPdf) continue;
+      const r = refs[rid] || {}, p = readPaper(meta.id, rid) || {};
+      out.push({ pid: meta.id, project: meta.name || '未命名專案', inbox: !!meta.inbox, rid, key: r.key || '', title: r.title || (s.meta && s.meta.title) || '', authors: r.authors || (s.meta && s.meta.authors) || '',
+        year: r.year || (s.meta && s.meta.year) || '', venue: r.venue || (s.meta && s.meta.venue) || '', status: s.status, pages: s.pages, trans: s.trans, addedAt: s.addedAt, openedAt: p.openedAt || 0,
+        thumb: fs.existsSync(path.join(paperDir(meta.id, rid), 'thumb.png')) });
+    }
+  }
+  return out;
+}
+// 「未分專案」：還沒決定放哪個專案的論文，存在一個特別的專案裡
+const INBOX = 'inbox';
+function ensureInbox() {
+  const f = path.join(PROJ, INBOX, 'meta.json');
+  if (!fs.existsSync(f)) writeJSON(f, { id: INBOX, name: '未分專案', inbox: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
+  return INBOX;
+}
+// 把一篇論文（文獻＋PDF＋譯文＋筆記）複製到另一個專案；搬移＝複製後由介面刪掉原本那筆
+function copyPaperTo(pid, rid, to) {
+  if (!fs.existsSync(path.join(PROJ, to, 'meta.json'))) throw new Error('沒有這個專案');
+  const ref = readJSON(path.join(PROJ, pid, 'refs', rid + '.json'));
+  let nid = rid;
+  while (fs.existsSync(path.join(PROJ, to, 'refs', nid + '.json')) || fs.existsSync(paperDir(to, nid))) nid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (ref) {
+    const keys = new Set(Object.values(listDir(path.join(PROJ, to, 'refs'))).map(x => x.key));
+    let key = ref.key || 'paper', k = key, i = 2; while (keys.has(k)) k = key + '_' + (i++);
+    writeJSON(path.join(PROJ, to, 'refs', nid + '.json'), { ...ref, id: nid, key: k });
+  }
+  if (fs.existsSync(paperDir(pid, rid))) fs.cpSync(paperDir(pid, rid), paperDir(to, nid), { recursive: true });
+  const pj = readPaper(to, nid); if (pj) { if (pj.trans && pj.trans.state === 'running') pj.trans.state = 'paused'; writePaper(to, nid, pj); }
+  const meta = readJSON(path.join(PROJ, to, 'meta.json')); if (meta) writeJSON(path.join(PROJ, to, 'meta.json'), { ...meta, updatedAt: Date.now() });
+  return nid;
+}
 async function handlePapers(req, res, p, m, u) {
   // p = ['api','projects',pid,'papers',rid?,action?,...]
   const pid = p[2];
@@ -771,8 +851,19 @@ async function handlePapers(req, res, p, m, u) {
   }
   if (act === 'fetch' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    try { const r = await resolvePdf(body.src); const s = await savePdf(pid, rid, r.buf, r.source); return sendJSON(res, { ...s, found: r.meta || null }); }
+    try { const r = await resolvePdf(body.src); const s = await savePdf(pid, rid, r.buf, r.source); return sendJSON(res, { ...s, found: r.meta || s.found || null }); }
     catch (e) { return err(res, 400, e.name === 'AbortError' ? '下載逾時，請稍後再試' : (/fetch failed|ENOTFOUND|ECONN/i.test(e.message) ? '連不上網路或該網站，請確認網路後再試' : e.message)); }
+  }
+  if (act === 'copy-to' && m === 'POST') {
+    let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+    const to = body.to === INBOX ? ensureInbox() : body.to;
+    if (!ID_RE.test(to || '') || to === pid) return err(res, 400, '請選另一個專案');
+    try { return sendJSON(res, { rid: copyPaperTo(pid, rid, to), pid: to }); } catch (e) { return err(res, 400, e.message); }
+  }
+  if (act === 'thumb') {
+    const f = path.join(d, 'thumb.png');
+    if (m === 'GET') { if (!fs.existsSync(f)) return err(res, 404, '沒有縮圖'); const b = fs.readFileSync(f); res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); return res.end(b); }
+    if (m === 'PUT') { let buf; try { buf = await readRaw(req, 2 * 1024 * 1024); } catch (e) { return err(res, 400, e.message); } if (buf.slice(1, 4).toString('latin1') !== 'PNG' || !fs.existsSync(d)) return err(res, 400, '格式錯誤'); fs.writeFileSync(f, buf); return sendJSON(res, { ok: true }); }
   }
   if (act === 'file' && m === 'GET') {
     const f = path.join(d, 'original.pdf');
@@ -785,7 +876,7 @@ async function handlePapers(req, res, p, m, u) {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     try {
       if (body.action === 'pause') pausePaper(pid, rid);
-      else startTranslate(pid, rid, { retryFailed: body.action === 'retry', model: MODELS.has(body.model) ? body.model : undefined });
+      else startTranslate(pid, rid, { retryFailed: body.action === 'retry', model: MODELS.has(body.model) ? body.model : undefined, range: body.range, page: body.action === 'page' ? body.page : undefined });
       return sendJSON(res, paperSummary(pid, rid));
     } catch (e) { return err(res, 400, e.message); }
   }
@@ -796,6 +887,7 @@ async function handlePapers(req, res, p, m, u) {
       if (['unread', 'reading', 'read'].includes(body.status)) q.status = body.status;
       if (Number.isInteger(body.lastPage) && body.lastPage > 0) q.lastPage = body.lastPage;
       if (body.refTitle !== undefined) q.refTitle = String(body.refTitle).slice(0, 400);
+      if (body.opened) q.openedAt = Date.now();
       writePaper(pid, rid, q); return sendJSON(res, paperSummary(pid, rid));
     }
     fs.mkdirSync(d, { recursive: true });
@@ -857,6 +949,8 @@ async function handle(req, res) {
     return sendJSON(res, { meta, tabs: listDir(path.join(d, 'tabs')), refs: listDir(path.join(d, 'refs')) });
   }
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
+  if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
+  if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
   if (m === 'GET' && p[1] === 'claude' && p[2] === 'status') return sendJSON(res, await claudeStatus(u.searchParams.has('force')));
   if (p[1] === 'backup') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, backupStatus());
