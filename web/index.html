@@ -813,17 +813,19 @@ md.addEventListener('click',e=>{if(e.target.closest('[data-x]'))closeModal()});
 async function copyText(txt,msgEl,ta){try{await navigator.clipboard.writeText(txt);msgEl.style.color='';msgEl.textContent='已複製。'}catch(_){if(ta){ta.focus();ta.select()}msgEl.style.color='var(--warn)';msgEl.textContent='無法自動複製，內容已全選，請按 Ctrl+C（Mac 按 ⌘C）。'}}
 
 function newProjectMeta(fd){const t={id:uid('t'),sec:'',name:'第一節'};return{meta:{id:uid('p'),lang:'English',cite:'latex',topic:'',venue:'',...fd,tabs:[t],createdAt:Date.now()},t}}
-function projForm(m){const isNew=!m,cur=!!(m&&P&&P.meta.id===m.id);m=m||{name:'',topic:'',venue:'',lang:'English',cite:'latex'};openModal(`${head(isNew?'新論文專案':'專案資訊',isNew?'每個專案有自己的頁籤和文獻庫':'')}
+function projForm(m){const isNew=!m,cur=!!(m&&P&&P.meta.id===m.id);if(LOCAL&&!projForm.loaded){projForm.loaded=true;loadSkills().then(()=>{const s=$('#p-skill');if(s&&skills.length){const v=s.value;s.innerHTML='<option value="">不使用</option>'+skills.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');s.value=(m&&m.skill)||v}})}m=m||{name:'',topic:'',venue:'',lang:'English',cite:'latex'};openModal(`${head(isNew?'新論文專案':'專案資訊',isNew?'每個專案有自己的頁籤和文獻庫':'')}
  <form id="pf"><label for="p-name">專案名稱</label><input id="p-name" name="name" value="${esc(m.name)}" required placeholder="例：碩士論文、期刊投稿 A">
  <label for="p-topic">研究主題（一句話）</label><textarea id="p-topic" name="topic" rows="2" placeholder="AI 起稿與匯出寫作指令都會用到">${esc(m.topic)}</textarea>
  <label for="p-venue">目標期刊／會議／學校格式</label><input id="p-venue" name="venue" value="${esc(m.venue)}">
  <div class="grid2"><div><label for="p-lang">論文撰寫語言</label><select id="p-lang" name="lang">${['English','繁體中文'].map(l=>`<option${l===m.lang?' selected':''}>${l}</option>`).join('')}</select></div>
  <div><label for="p-cite">引用格式</label><select id="p-cite" name="cite">${Object.entries(CITE).map(([k,v])=>`<option value="${k}"${k===m.cite?' selected':''}>${esc(v)}</option>`).join('')}</select></div></div>
+ ${LOCAL?`<label for="p-skill">寫作 Skill（匯出寫作指令時自動附上）</label><div class="row" style="margin-top:0;flex-wrap:nowrap"><select id="p-skill" name="skill" style="flex:1"><option value="">不使用</option>${skills.map(s=>`<option value="${esc(s.id)}"${m.skill===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select><button type="button" class="ghost" id="pSkm">管理 Skill…</button></div>`:''}
  <div class="row" style="margin-top:18px;justify-content:space-between"><button class="pri" type="submit">${isNew?'建立專案':'儲存'}</button>${isNew||!cur?'':'<button type="button" id="pbak">下載專案檔</button>'}</div><p class="msg" id="pmsg"></p></form>`);
  $('#pf').addEventListener('submit',async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(e.target));if(!fd.name.trim())return;
   if(isNew){await flush();const{meta,t}=newProjectMeta(fd);projects.push(clone(meta));P={meta,tabs:{[t.id]:{id:t.id,goal:'',nodes:[],edges:[],frames:[]}},refs:{}};tid=t.id;sel=null;dirty.meta=true;dirty.tabs.add(t.id);flush();pref(meta.id)}
   else if(cur){Object.assign(P.meta,fd);const p=projects.find(x=>x.id===P.meta.id);if(p)Object.assign(p,fd);touch('meta')}
   else{const nm={...clone(m),...fd,updatedAt:Date.now()};try{await store.saveMeta(nm)}catch(er){const g=$('#pmsg');g.style.color='var(--bad)';g.textContent='儲存失敗：'+(er.message||'');return}Object.assign(m,nm);closeModal();return refreshHome()}closeModal();renderAll()});
+ const psk=$('#pSkm');psk&&(psk.onclick=()=>openSkills(null,()=>projForm(isNew?null:m)));
  const bk=$('#pbak');bk&&(bk.onclick=async()=>{const m=$('#pmsg');await flush();const data=JSON.stringify({schema:'paper-javis-backup/v1',exportedAt:new Date().toLocaleString('sv-SE'),meta:P.meta,tabs:P.tabs,refs:P.refs},null,1);
   try{await saveFile(`${(P.meta.name||'paper').replace(/[^\p{L}\p{N}._-]+/gu,'-')}-backup.json`,data);m.style.color='';m.textContent='已下載備份。到另一個 Paper Javis 按「匯入」選這個檔案，就能還原整個專案。'}catch(er){m.style.color='var(--warn)';m.textContent=er&&er.code==='declined'?'已取消下載。':'無法下載：'+(er.message||'')}});
  const d=$('#pdel');d&&d.addEventListener('click',async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='再按一次：永久刪除，無法復原';return}
@@ -1189,13 +1191,13 @@ function exRender(){const box=$('#exBody'),out=build(),w=expIssues();
  <div><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:0;min-height:40px"><input type="checkbox" id="x-only" style="width:auto"${ex.only?' checked':''}> 只放已確認的理由</label></div></div>
  ${w.none||w.draft?`<div class="warnbox">${w.none?`${w.none} 個泡泡缺理由`:''}${w.none&&w.draft?'，':''}${w.draft?`${w.draft} 個理由還沒確認`:''}。指令會要求 LLM 在這些地方留下 [TODO]，不會自己編理由。</div>`:''}
  <div class="seg"><button data-fm="prompt" class="${ex.fmt==='prompt'?'on':''}">寫作指令</button><button data-fm="json" class="${ex.fmt==='json'?'on':''}">結構化資料 JSON</button></div>
- ${ex.fmt==='prompt'&&LOCAL?`<div class="iopt" style="margin:0 0 10px"><span class="il">寫作 Skill</span><div class="ir" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="x-sk" style="width:auto;min-width:220px"><option value="">不使用</option>${skills.map(s=>`<option value="${esc(s.id)}"${P.meta.skill===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="ghost" id="x-skm" style="min-height:34px;padding:4px 12px;font-size:13px">管理 Skill…</button></div></div>`:''}
+ ${ex.fmt==='prompt'&&LOCAL?`<div class="iopt" style="margin:0 0 10px"><span class="il">寫作 Skill</span><div class="ir" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="x-sk" style="width:auto;min-width:220px"><option value="">${skills.length?'不使用':'還沒有 Skill'}</option>${skills.map(s=>`<option value="${esc(s.id)}"${P.meta.skill===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="ghost" id="x-skm" style="min-height:34px;padding:4px 12px;font-size:13px">${skills.length?'管理 Skill…':'上傳或新增 Skill…'}</button></div></div>`:''}
  ${ex.fmt==='prompt'&&P.meta.synthUse&&synthCache[P.meta.synthUse]?`<p class="hint" style="margin:0 0 8px">已附上文獻綜整「${esc(synthCache[P.meta.synthUse].name)}」（到論文頁打開那份綜整，可以取消）。</p>`:''}
  <textarea class="out" id="xout" readonly rows="16" aria-label="匯出內容"></textarea>
  <div class="row"><button class="pri" id="xcopy">複製</button>${downloads?`<button id="xdl">下載 .${ex.fmt==='json'?'json':'md'}</button>`:''}</div><p class="msg" id="xmsg"></p>`;
  $('#xout').value=out;$('#x-sc').onchange=e=>{ex.scope=e.target.value;exRender()};$('#x-only').onchange=e=>{ex.only=e.target.checked;exRender()};
  box.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{ex.fmt=b.dataset.fm;exRender()});
- const xs=$('#x-sk');xs&&(xs.onchange=()=>{P.meta.skill=xs.value;touch('meta');exRender()});const xm=$('#x-skm');xm&&(xm.onclick=()=>openSkills());
+ const xs=$('#x-sk');xs&&(xs.onchange=()=>{P.meta.skill=xs.value;touch('meta');exRender()});const xm=$('#x-skm');xm&&(xm.onclick=()=>openSkills(null,()=>openExport()));
  $('#xcopy').onclick=()=>copyText(out,$('#xmsg'),$('#xout'));
  const d=$('#xdl');d&&(d.onclick=async()=>{const m=$('#xmsg'),nm=(P.meta.name||'paper').replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/-+/g,'-');
   try{await downloads.save({filename:`${nm}-${ex.fmt==='json'?'bubbles.json':'writing-prompt.md'}`,data:out});m.style.color='';m.textContent='已下載。'}catch(er){m.style.color='var(--warn)';m.textContent=er&&er.code==='declined'?'已取消下載。':'無法下載，請改用複製。'}})}
@@ -1397,10 +1399,9 @@ function openSettings(){closeMenu();const st=claudeSt||{found:false},m=pjModel()
  <div class="blk"><label for="stModel" style="margin-top:0">使用的模型</label><select id="stModel">${[['','Claude Code 的預設模型'],['sonnet','Sonnet（較快）'],['opus','Opus（較強）'],['haiku','Haiku（最快、最省額度）']].map(([v,t])=>`<option value="${v}"${v===m?' selected':''}>${t}</option>`).join('')}</select>
  <p class="hint">找文獻建議用預設或 Opus；AI 建議理由用 Sonnet 就夠了。</p></div>
  <div class="blk"><div class="rh">自動備份<span class="pill none" id="bkPill">讀取中</span></div><div id="bkBody"><p class="hint">讀取中…</p></div></div>
- <div class="blk"><div class="rh">寫作 Skill</div><p class="hint">上傳或編輯你的寫作規則（例如 SKILL.md），匯出寫作指令時可以附上。</p><div class="row"><button id="stSk">管理寫作 Skill</button></div></div>
  <div class="blk"><div class="rh">資料位置</div><p class="hint">所有專案都存在這個資料夾，每個專案一個子資料夾。備份時把整個資料夾複製起來即可；刪除的專案會先移到裡面的 <span class="mono">trash</span>。</p><p class="mono" id="stDir" style="font-size:13px;overflow-wrap:anywhere">讀取中…</p><div class="row" id="stRevRow" style="display:none"><button id="stRev">打開資料夾</button></div></div>`);
  apiJ('GET','/api/info').then(i=>{const d=$('#stDir');if(d)d.textContent=i.dataDir||'';if(i.canReveal){$('#stRevRow').style.display='';$('#stRev').onclick=()=>apiJ('POST','/api/reveal',{}).catch(()=>{})}}).catch(()=>{const d=$('#stDir');if(d)d.textContent='Paper Javis 資料夾裡的 data'});
- bkRender();$('#stSk').onclick=()=>openSkills();
+ bkRender();
  $('#stModel').onchange=e=>{try{localStorage.setItem('pj-model',e.target.value)}catch(_){}};$('#stRe').onclick=async e=>{e.target.disabled=true;e.target.textContent='偵測中…';await claudeCheck(true);openSettings()}}
 async function init(){applyZoom();renderAll();$('#empty').innerHTML='<h2>連線中…</h2>';
  if(LOCAL){downloads=localDownloads;$('#setBtn').style.display='';try{projects=await apiStore.list();store=apiStore}catch(er){$('#empty').innerHTML='<h2>連不到 Paper Javis 伺服器</h2><p>請確認啟動視窗（start.cmd 或 start.sh）還開著。</p>';stat('伺服器沒有回應','bad');return}
@@ -1526,17 +1527,18 @@ async function readZipMd(buf){const b=new Uint8Array(buf),dv=new DataView(buf);l
   let text;if(method===0)text=dec.decode(data);else if(method===8)text=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();else continue;files.push({name,text})}
  const main=files.find(f=>/(^|\/)SKILL\.md$/i.test(f.name));if(!main)throw{message:'壓縮檔裡找不到 SKILL.md'};
  const rest=files.filter(f=>f!==main).sort((a,c)=>a.name.localeCompare(c.name));return main.text+(rest.length?'\n\n'+rest.map(f=>`<!-- ${f.name} -->\n${f.text}`).join('\n\n'):'')}
-function openSkills(edit){loadSkills().then(()=>{openModal(`${head('寫作 Skill','你的寫作規則、風格範本；匯出寫作指令時可以附上')}<div id="skBody"></div>`);skRender(edit)})}
+let skBack=null;
+function openSkills(edit,back){skBack=back||null;loadSkills().then(()=>{openModal(`${head('寫作 Skill','你的寫作規則、風格範本；所有專案共用，匯出寫作指令時可以附上')}<div id="skBody"></div>`);skRender(edit)})}
 function skRender(edit){const box=$('#skBody');if(!box)return;
  if(edit){box.innerHTML=`<label for="skN">名稱</label><input id="skN" value="${esc(edit.name||'')}" placeholder="例：我的期刊寫作風格">
   <label for="skC">內容（Markdown，可以直接貼上 SKILL.md）</label><textarea id="skC" rows="18" style="font:13px/1.55 ui-monospace,Menlo,monospace;min-height:340px" placeholder="例：\n- 每段第一句寫結論，再補證據\n- 時態：方法用過去式，結果用現在式\n- 避免 very、really 等口語詞">${esc(edit.content||'')}</textarea>
   <p class="hint">開頭的 --- 區塊（name、description）會自動拿掉，只把內容放進寫作指令。</p><div class="row"><button class="pri" id="skSave">儲存</button><button class="ghost" id="skBack">取消</button></div><p class="msg" id="skMsg"></p>`;
   $('#skBack').onclick=()=>skRender();$('#skSave').onclick=async()=>{const name=$('#skN').value.trim(),content=$('#skC').value;const m=$('#skMsg');
    if(!name||!content.trim()){m.style.color='var(--bad)';m.textContent='名稱和內容都要填。';return}try{await apiJ('PUT','/api/skills/'+enc(edit.id||uid('k')),{name,content});await loadSkills();skRender();if($('#exBody'))exRender()}catch(er){m.style.color='var(--bad)';m.textContent=er.message}};return}
- box.innerHTML=`<div class="row" style="margin-top:12px"><button class="pri" id="skNew">＋ 新增</button><label class="btnlike" for="skFile">上傳 .md／.skill／.zip</label><input id="skFile" type="file" accept=".md,.markdown,.txt,.skill,.zip" multiple style="display:none"></div><p class="msg" id="skMsg"></p>
+ box.innerHTML=`<div class="row" style="margin-top:12px">${skBack?'<button class="ghost" id="skBk">‹ 返回</button>':''}<button class="pri" id="skNew">＋ 新增</button><label class="btnlike" for="skFile">上傳 .md／.skill／.zip</label><input id="skFile" type="file" accept=".md,.markdown,.txt,.skill,.zip" multiple style="display:none"></div><p class="msg" id="skMsg"></p>
  ${skills.length?skills.map(s=>`<div class="nprow"><span class="n"><b>${esc(s.name)}</b><span class="hint">　${skillBody(s.content).length.toLocaleString()} 字・${esc(fmtWhen(s.updatedAt))}更新${P&&P.meta.skill===s.id?'・這個專案正在使用':''}</span></span><button data-ske="${esc(s.id)}">編輯</button><button class="ghost danger" data-skd="${esc(s.id)}">刪除</button></div>`).join(''):'<p class="hint" style="margin-top:12px">還沒有寫作 Skill。可以上傳你的 SKILL.md（或整個 .skill 壓縮檔），也可以直接新增一份寫作規則。</p>'}
  <p class="hint" style="margin-top:14px">在「匯出 → 寫作指令」選一個 Skill，它的內容會附在指令裡，LLM 會照著寫。關於事實與引用的規則仍以指令本身為準，避免 Skill 讓 LLM 編造內容。</p>`;
- $('#skNew').onclick=()=>skRender({name:'',content:''});
+ $('#skNew').onclick=()=>skRender({name:'',content:''});const sbk=$('#skBk');sbk&&(sbk.onclick=()=>{const f=skBack;skBack=null;f()});
  $('#skFile').onchange=async e=>{const m=$('#skMsg');let n=0;for(const f of e.target.files){try{const text=/\.(skill|zip)$/i.test(f.name)?await readZipMd(await f.arrayBuffer()):await f.text();await apiJ('PUT','/api/skills/'+enc(uid('k')),{name:skillName(text,f.name.replace(/\.(md|markdown|txt|skill|zip)$/i,'')),content:text});n++}catch(er){m.style.color='var(--bad)';m.textContent=`「${f.name}」：${er.message||'讀取失敗'}`}}
   await loadSkills();const keep=m.textContent;skRender();if(n){const mm=$('#skMsg');mm.style.color='';mm.textContent=keep||`已加入 ${n} 個 Skill。`}if($('#exBody'))exRender()};
  box.onclick=async e=>{const ed=e.target.closest('[data-ske]'),dl=e.target.closest('[data-skd]');if(ed)return skRender(skills.find(s=>s.id===ed.dataset.ske));
