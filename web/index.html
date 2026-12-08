@@ -332,6 +332,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 .bd{font-size:12px;color:var(--mute);margin-top:4px;line-height:1.4;overflow-wrap:anywhere}
 .bf{display:inline-block;margin-top:6px;font-size:11px;padding:1px 8px;border-radius:999px;background:#fff;color:var(--ct);border:1px solid var(--c)}
 .bm{display:flex;gap:8px;margin-top:6px;font-size:11px;color:var(--mute);align-items:center;flex-wrap:wrap}
+.bub .bw{position:absolute;right:3px;bottom:3px;width:14px;height:14px;cursor:ew-resize;border-right:2px solid var(--c);border-bottom:2px solid var(--c);border-radius:0 0 12px 0;opacity:0;touch-action:none}.bub:hover .bw,.bub.sel .bw{opacity:.9}
 .port{position:absolute;right:-9px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:#fff;border:2px solid var(--c);cursor:crosshair;touch-action:none}
 .port:hover{background:var(--c)}
 .t-data{--c:var(--data);--f:var(--dataF);--ct:var(--dataT)}.t-process{--c:var(--process);--f:var(--processF);--ct:var(--processT)}.t-model{--c:var(--model);--f:var(--modelF);--ct:var(--modelT)}.t-output{--c:var(--output);--f:var(--outputF);--ct:var(--outputT)}.t-decision{--c:var(--decision);--f:var(--decisionF);--ct:var(--decisionT)}
@@ -346,7 +347,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 </style>
 <main class="main">
  <div class="cv"><div class="tools" id="tools"></div>
- <div id="zoomBox" role="group" aria-label="縮放"><button data-tool="zo" aria-label="縮小" title="縮小（⌘ / Ctrl + 滾輪也可以）">−</button><button data-tool="z1" title="回到 100%">100%</button><button data-tool="zi" aria-label="放大" title="放大">＋</button></div>
+ <div id="zoomBox" role="group" aria-label="縮放"><button data-tool="zo" aria-label="縮小" title="縮小（⌘ / Ctrl + 滾輪也可以）">−</button><button data-tool="z1" title="回到 100%">100%</button><button data-tool="zi" aria-label="放大" title="放大">＋</button><button data-tool="zfit" aria-label="符合畫面" title="縮放到剛好看到全部內容">⛶</button></div>
  <div id="stage" aria-label="泡泡畫布">
   <div id="sizer"><div id="world"><div id="frames"></div><div id="tnotes"></div><div id="marq"></div><svg id="wires"><defs>
    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#9b9286"/></marker>
@@ -418,12 +419,12 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const trunc=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n)+'…':s};
 const TYPES={
  data:{name:'資料來源',tag:'資料',en:'Data source',det:'規模與欄位',detEn:'Scale / fields',ph:'例：欄位 user_id, item_id, rating；互動筆數',dph:'資料從哪裡來、包含什麼'},
- process:{name:'處理關卡',tag:'處理',en:'Processing step',det:'參數設定',detEn:'Settings',ph:'例：drop_ratio=0.15；依時間切分',dph:'這一步對資料做了什麼'},
+ process:{name:'元件／模組',tag:'元件',en:'Component / module',det:'參數設定',detEn:'Settings',ph:'例：drop_ratio=0.15；依時間切分',dph:'這個元件或模組做了什麼'},
  model:{name:'模型／方法',tag:'模型',en:'Model / method',det:'架構與超參數',detEn:'Architecture / hyperparameters',ph:'例：Vicuna-7B + LoRA(r=8)',dph:'這個模型或方法扮演什麼角色'},
  output:{name:'產出',tag:'產出',en:'Output',det:'關鍵數值',detEn:'Key figures',ph:'例：AUC、UAUC（數值待填）',dph:'產出了什麼結果或中間資料'},
  decision:{name:'決策點',tag:'決策',en:'Decision point',det:'判斷條件',detEn:'Condition',ph:'例：互動 < 5 次的使用者走冷啟動分支',dph:'在這裡做了什麼選擇'}
 };
-const TAG2TYPE=Object.fromEntries(Object.entries(TYPES).map(([k,v])=>[v.tag,k]));
+const TAG2TYPE={...Object.fromEntries(Object.entries(TYPES).map(([k,v])=>[v.tag,k])),'處理':'process','模組':'process'};
 const FC=[{n:'藍灰',bg:'#e9eef2',bd:'#c3d0db'},{n:'鼠尾草',bg:'#e8efe9',bd:'#c3d4c7'},{n:'藕紫',bg:'#f0e9f0',bd:'#d8c9d9'},{n:'杏色',bg:'#f6ebe3',bd:'#e5cbb8'},{n:'暖灰',bg:'#ece9e4',bd:'#d4cdc2'}];
 const CITE={latex:'LaTeX \\cite{key}',ay:'(Author, Year)',num:'[n] 編號'};
 const BLANK_E={label:'',kind:'flow',rationale:'',ratOk:false,ratBy:'',refs:[]};
@@ -570,9 +571,9 @@ let noteEditing=null;
 function renderCanvas(){const T=curTab();const em=$('#empty');
  if(!P){nodesEl.innerHTML='';wg.innerHTML='';elabs.innerHTML='';framesEl.innerHTML='';tnotesEl.innerHTML='';return}
  framesEl.innerHTML=T.frames.map(frameHTML).join('');if(!noteEditing)tnotesEl.innerHTML=T.notes.map(noteHTML).join('');
- nodesEl.innerHTML=T.nodes.map(n=>{const t=TYPES[n.type]||TYPES.process,s=rs(n),rc=(n.refs||[]).filter(r=>P.refs[r]).length;return`<div class="bub t-${TYPES[n.type]?n.type:'process'}${selHas('n',n.id)?' sel':''}" data-id="${esc(n.id)}" tabindex="0" style="left:${+n.x||0}px;top:${+n.y||0}px">
+ nodesEl.innerHTML=T.nodes.map(n=>{const t=TYPES[n.type]||TYPES.process,s=rs(n),rc=(n.refs||[]).filter(r=>P.refs[r]).length;return`<div class="bub t-${TYPES[n.type]?n.type:'process'}${selHas('n',n.id)?' sel':''}" data-id="${esc(n.id)}" tabindex="0" style="left:${+n.x||0}px;top:${+n.y||0}px${+n.w?`;width:${+n.w}px`:''}">
  <div class="bt">${t.name}</div><div class="bn">${esc(n.title||'未命名')}</div>${n.detail?`<div class="bd">${esc(trunc(n.detail,70))}</div>`:''}${n.figure?`<span class="bf">${esc(n.figure)}</span>`:''}
- <div class="bm"><span class="dot ${s}"></span>${RSN[s]}${String(n.formula||'').trim()?' · 公式':''}${rc?` · 文獻 ${rc}`:''}</div><div class="port" title="拖到另一個泡泡來連線"></div></div>`}).join('');
+ <div class="bm"><span class="dot ${s}"></span>${RSN[s]}${String(n.formula||'').trim()?' · 公式':''}${rc?` · 文獻 ${rc}`:''}</div><div class="port" title="拖到另一個泡泡來連線"></div><span class="bw" data-bw aria-label="調整寬度" title="拖曳調整寬度"></span></div>`}).join('');
  em.style.display=T.nodes.length||T.frames.length||T.notes.length?'none':'block';em.innerHTML='<h2>這個頁籤還是空的</h2><p>用左上方的按鈕新增泡泡，或按「匯入」把 draw.io 流程圖或 md 文件轉成泡泡。</p>';
  wires()}
 function bx(n){const el=nodesEl.querySelector(`[data-id="${CSS.escape(n.id)}"]`);return{x:n.x,y:n.y,w:el?el.offsetWidth:210,h:el?el.offsetHeight:90}}
@@ -623,6 +624,7 @@ stage.addEventListener('pointerdown',e=>{if(!P||e.button>0)return;if(e.target.cl
  if(rl){select({k:'l',id:rl.dataset.rl});return}
  const port=e.target.closest('.port'),b=e.target.closest('.bub'),ed=e.target.closest('[data-eid]'),fh=e.target.closest('[data-fh]'),fr=e.target.closest('[data-fr]');
  if(port&&b){e.preventDefault();act={m:'link',from:b.dataset.id};stage.setPointerCapture(e.pointerId);return}
+ if(b&&e.target.closest('[data-bw]')){const n=node(T,b.dataset.id);if(!n)return;e.preventDefault();const[x]=wpt(e);act={m:'nsize',n,sx:x,ow:+n.w||b.offsetWidth,snap:snapT(T),moved:false};stage.setPointerCapture(e.pointerId);if(!(sel&&sel.id===n.id))select({k:'n',id:n.id});return}
  if(b){const n=node(T,b.dataset.id);if(!n)return;const[x,y]=wpt(e);if(sel&&sel.k==='m'&&selHas('n',n.id)){act=multiAct(T,x,y);stage.setPointerCapture(e.pointerId);return}act={m:'drag',n,dx:x-n.x,dy:y-n.y,snap:snapT(T),moved:false};stage.setPointerCapture(e.pointerId);
   if(!(sel&&sel.id===n.id))select({k:'n',id:n.id});return}
  if(ed){select({k:'e',id:ed.dataset.eid});return}
@@ -634,6 +636,7 @@ stage.addEventListener('pointermove',e=>{if(!act)return;const[x,y]=wpt(e);
  if(act.m==='box'){if(!act.moved&&Math.hypot(x-act.sx,y-act.sy)*zoom<5)return;act.moved=true;const q=$('#marq');q.style.display='block';q.style.left=Math.min(x,act.sx)+'px';q.style.top=Math.min(y,act.sy)+'px';q.style.width=Math.abs(x-act.sx)+'px';q.style.height=Math.abs(y-act.sy)+'px';act.ex=x;act.ey=y;return}
  if(act.m==='xdrag'){const nx=Math.max(0,Math.round((x-act.dx)/10)*10),ny=Math.max(0,Math.round((y-act.dy)/10)*10);if(nx===act.n.x&&ny===act.n.y)return;act.moved=true;act.n.x=nx;act.n.y=ny;const el=tnotesEl.querySelector(`[data-xid="${CSS.escape(act.n.id)}"]`);if(el){el.style.left=nx+'px';el.style.top=ny+'px'}return}
  if(act.m==='xsize'){const w=Math.max(120,Math.min(900,Math.round((act.ow+x-act.sx)/10)*10));if(w===act.n.w)return;act.moved=true;act.n.w=w;const el=tnotesEl.querySelector(`[data-xid="${CSS.escape(act.n.id)}"]`);if(el)el.style.width=w+'px';return}
+ if(act.m==='nsize'){const w=Math.max(160,Math.min(520,Math.round((act.ow+x-act.sx)/10)*10));if(w===act.n.w)return;act.moved=true;act.n.w=w;const el=nodesEl.querySelector(`[data-id="${CSS.escape(act.n.id)}"]`);if(el)el.style.width=w+'px';wires();return}
  if(act.m==='mdrag'){const dx=Math.round((x-act.sx)/10)*10,dy=Math.round((y-act.sy)/10)*10;if(!dx&&!dy&&!act.moved)return;act.moved=true;const mx=Math.min(...act.items.map(i=>i[1])),my=Math.min(...act.items.map(i=>i[2])),ddx=Math.max(-mx,dx),ddy=Math.max(-my,dy);
   act.items.forEach(([o,ox,oy,k])=>{o.x=ox+ddx;o.y=oy+ddy;const el=k?tnotesEl.querySelector(`[data-xid="${CSS.escape(o.id)}"]`):nodesEl.querySelector(`[data-id="${CSS.escape(o.id)}"]`);if(el){el.style.left=o.x+'px';el.style.top=o.y+'px'}});wires();return}
  if(act.m==='drag'){const nx=Math.max(0,Math.round((x-act.dx)/10)*10),ny=Math.max(0,Math.round((y-act.dy)/10)*10);if(nx===act.n.x&&ny===act.n.y)return;act.moved=true;act.n.x=nx;act.n.y=ny;
@@ -688,9 +691,16 @@ function layoutTab(T,hOf){if(!T.nodes.length)return;const ord=order(T),dep={};or
  fs.forEach(f=>groups.push({f,ids:ord.filter(i=>own.get(i)===f.id)}));const loose=ord.filter(i=>!own.has(i));if(loose.length)groups.push({f:null,ids:loose});
  let cy=fs.length?40:100;groups.forEach(g=>{if(!g.ids.length&&g.f){g.f.x=40;g.f.y=cy;g.f.w=Math.max(g.f.w,360);cy+=g.f.h+40;return}
   const d0=Math.min(...g.ids.map(i=>dep[i])),cols={};g.ids.forEach(i=>{const c=dep[i]-d0;(cols[c]=cols[c]||[]).push(i)});const pad=g.f?{x:70,y:64}:{x:60,y:0};let maxR=0,maxB=0;
-  Object.entries(cols).forEach(([c,ids])=>{let yy=cy+pad.y;ids.forEach(i=>{const n=node(T,i);n.x=pad.x+c*320;n.y=yy;yy+=H(n)+50;maxR=Math.max(maxR,n.x+210);maxB=Math.max(maxB,yy-50)})});
+  const cx={};let acc=0;Object.keys(cols).map(Number).sort((a,b)=>a-b).forEach(c=>{cx[c]=acc;acc+=Math.max(210,...cols[c].map(i=>+node(T,i).w||210))+110});
+  Object.entries(cols).forEach(([c,ids])=>{let yy=cy+pad.y;ids.forEach(i=>{const n=node(T,i);n.x=pad.x+cx[c];n.y=yy;yy+=H(n)+50;maxR=Math.max(maxR,n.x+(+n.w||210));maxB=Math.max(maxB,yy-50)})});
   if(g.f){g.f.x=40;g.f.y=cy;g.f.w=Math.max(maxR-40+60,360);g.f.h=maxB-cy+40}cy=maxB+(g.f?80:60)})}
-$('#zoomBox').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b)return;const t=b.dataset.tool,r=stage.getBoundingClientRect();zoomAt(t==='z1'?1:+(zoom+(t==='zi'?.1:-.1)).toFixed(2),r.width/2,r.height/2)});
+function fitView(){const T=curTab();if(!T)return;const bb=[];T.nodes.forEach(n=>{const b=bx(n);bb.push([b.x,b.y,b.x+b.w,b.y+b.h])});
+ T.notes.forEach(n=>{const el=tnotesEl.querySelector(`[data-xid="${CSS.escape(n.id)}"]`);bb.push([n.x,n.y,n.x+(n.w||280),n.y+(el?el.offsetHeight:40)])});
+ T.frames.forEach(f=>bb.push([f.x,f.y,f.x+f.w,f.y+f.h]));if(showRefs)rcEl.querySelectorAll('[data-rc]').forEach(el=>{const x=parseFloat(el.style.left),y=parseFloat(el.style.top);bb.push([x,y,x+el.offsetWidth,y+el.offsetHeight])});
+ if(!bb.length)return;const x0=Math.min(...bb.map(b=>b[0])),y0=Math.min(...bb.map(b=>b[1])),x1=Math.max(...bb.map(b=>b[2])),y1=Math.max(...bb.map(b=>b[3])),r=stage.getBoundingClientRect(),pad=60;
+ zoom=+Math.min(1.5,ZMAX,Math.max(ZMIN,Math.min((r.width-pad*2)/Math.max(1,x1-x0),(r.height-pad*2)/Math.max(1,y1-y0)))).toFixed(3);applyZoom();
+ stage.scrollLeft=(x0+x1)/2*zoom-r.width/2;stage.scrollTop=(y0+y1)/2*zoom-r.height/2;renderTools()}
+$('#zoomBox').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b)return;const t=b.dataset.tool,r=stage.getBoundingClientRect();if(t==='zfit')return fitView();zoomAt(t==='z1'?1:+(zoom+(t==='zi'?.1:-.1)).toFixed(2),r.width/2,r.height/2)});
 $('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.add)return addNode(b.dataset.add);const t=b.dataset.tool;
  if(t==='undo')doUndo();else if(t==='frame')addFrame();else if(t==='note'||t==='todo')addNote(t);else if(t==='refs'){showRefs=!showRefs;try{localStorage.setItem('bt-showrefs',showRefs?'1':'0')}catch(_){}if(!showRefs&&sel&&(sel.k==='r'||sel.k==='l'))sel=null;renderTools();renderCanvas();renderInspector()}else if(t==='layout'){const T=curTab();if(!T.nodes.length)return;pushUndo();layoutTab(T,nodeH);touchTab();renderCanvas()}
  else if(t==='img')openImgExport();else{const r=stage.getBoundingClientRect();zoomAt(t==='z1'?1:+(zoom+(t==='zi'?.1:-.1)).toFixed(2),r.width/2,r.height/2)}});
@@ -1027,7 +1037,7 @@ const CC_PROMPT=`請閱讀這個專案，依照下面的格式寫一份 bubbles.
 - 文獻: key1, key2
 - 程式: src/cl/train.py（可省略）
 
-（種類只能是 [資料] [處理] [模型] [產出] [決策]；泡泡名稱在同一頁籤內不要重複）
+（種類只能是 [資料] [元件] [模型] [產出] [決策]；泡泡名稱在同一頁籤內不要重複）
 
 ### 連線
 - 泡泡名稱A -> 泡泡名稱B: 流過去的東西 | 流程 | 理由: 為什麼這樣接
@@ -1037,7 +1047,7 @@ const CC_PROMPT=`請閱讀這個專案，依照下面的格式寫一份 bubbles.
 - key | 作者 | 年份 | 標題 | 期刊或會議 | 連結 | 引用原因
 
 每個主要方法模組（資料集、各模型、訓練流程、融合、評估）各寫一個頁籤，每個頁籤 3 到 10 個泡泡。`;
-const isBubbleMd=t=>/^###\s*\[(資料|處理|模型|產出|決策)\]/m.test(t);
+const isBubbleMd=t=>/^###\s*\[(資料|元件|模組|處理|模型|產出|決策)\]/m.test(t);
 function parseBubbleMd(txt){const tabs=[],refs=[];let T=null,N=null,frame=null,mode='';const kv=/^-\s*([^:：]+?)\s*[:：]\s*(.*)$/;
  const newTab=(sec,name)=>{T={sec,name,goal:'',nodes:[],edges:[],stages:[]};tabs.push(T);frame=null;N=null;mode='nodes'};
  txt.split(/\r?\n/).forEach(raw=>{const l=raw.trim();if(!l)return;let m;
@@ -1048,7 +1058,7 @@ function parseBubbleMd(txt){const tabs=[],refs=[];let T=null,N=null,frame=null,m
   if((m=l.match(/^>\s*目標\s*[:：]\s*(.*)$/))){T.goal=m[1];return}
   if((m=l.match(/^##\s*區塊\s*[:：]\s*(.*)$/))){frame=m[1].trim();if(!T.stages.includes(frame))T.stages.push(frame);N=null;mode='nodes';return}
   if(/^###\s*連線/.test(l)){mode='edges';N=null;return}
-  if((m=l.match(/^###\s*\[(資料|處理|模型|產出|決策)\]\s*(.+)$/))){N={key:'k'+T.nodes.length,type:TAG2TYPE[m[1]],title:m[2].trim(),desc:'',detail:'',formula:'',figure:'',rationale:'',refKeys:[],stage:frame};T.nodes.push(N);mode='nodes';return}
+  if((m=l.match(/^###\s*\[(資料|元件|模組|處理|模型|產出|決策)\]\s*(.+)$/))){N={key:'k'+T.nodes.length,type:TAG2TYPE[m[1]],title:m[2].trim(),desc:'',detail:'',formula:'',figure:'',rationale:'',refKeys:[],stage:frame};T.nodes.push(N);mode='nodes';return}
   if(mode==='edges'&&(m=l.match(/^-\s*(.+?)\s*-+>\s*(.+)$/))){const a=m[1].trim();let rest=m[2],b,label='',kind='flow',rat='';const p=rest.split('|').map(x=>x.trim());const bm=p[0].match(/^(.+?)\s*[:：]\s*(.*)$/);
    if(bm&&T.nodes.some(n=>n.title===bm[1].trim())){b=bm[1].trim();label=bm[2]}else b=p[0];
    p.slice(1).forEach(x=>{if(/^資料流|^data/i.test(x))kind='data';else if(/^流程|^flow/i.test(x))kind='flow';else{const r=x.match(/^理由\s*[:：]\s*(.*)$/);if(r)rat=r[1]}});
@@ -1069,7 +1079,7 @@ JSON 格式：
 規則：
 1. 只使用原文的資訊，不要補充原文沒有的數字、模型或文獻；原文沒寫的欄位用空字串。
 2. 每個主要方法段落（資料集、各模型模組、訓練流程、融合、評估）做成一個頁籤，每個頁籤 3 到 10 個泡泡。任務背景併入最相關的頁籤。
-3. 種類：資料集、資料表、特徵＝data；處理步驟、取樣、loss 計算、訓練程序＝process；模型或網路模組＝model；向量、預測、指標結果等產物＝output；條件分支＝decision。
+3. 種類：資料集、資料表、特徵＝data；處理步驟、取樣、loss 計算、訓練程序、功能元件或子模組＝process；主要模型或方法＝model；向量、預測、指標結果等產物＝output；條件分支＝decision。
 4. kind：主要處理順序用 flow，資料或特徵被拿去使用用 data。
 5. 公式原樣保留 LaTeX；超參數放 detail。
 6. rationale 保持原文語言，改寫成作者筆記口吻；原文的「用意」「因為」「避免」等說明都屬於理由。已驗證的負面結果可放在相關泡泡的 rationale（說明為什麼不採用）。
@@ -1102,7 +1112,7 @@ function impHome(msg){const box=$('#impBody');if(!box)return;
  <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">或直接貼上 Markdown</summary><textarea id="impPaste" rows="8" style="margin-top:8px" placeholder="貼上 md 內容"></textarea><div class="row"><button id="impPasteGo">轉換</button></div></details>
  <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">給 Claude Code 的指令：讓它產生可以直接匯入的 md</summary><p class="hint">把這段貼給 Claude Code，它會讀你的專案並寫出固定格式的 bubbles.md，匯入時不需要 AI 轉換，種類、連線、公式都會照寫的放好。</p>
   <textarea id="ccp" class="out" rows="10" readonly style="min-height:200px"></textarea><div class="row"><button id="ccCopy">複製指令</button></div><p class="msg" id="ccMsg"></p></details>
- <p class="hint" style="margin-top:12px">draw.io 規則：圓柱→資料來源；平行四邊形→資料來源（有箭頭指進來的算產出）；菱形→決策點；名稱像模型的（LLM、Vicuna、MLP…）→模型；其他→處理關卡。虛線箭頭→資料流，沒有文字的大色塊→區塊。匯入前都可以改。</p>`;
+ <p class="hint" style="margin-top:12px">draw.io 規則：圓柱→資料來源；平行四邊形→資料來源（有箭頭指進來的算產出）；菱形→決策點；名稱像模型的（LLM、Vicuna、MLP…）→模型；其他→元件／模組。虛線箭頭→資料流，沒有文字的大色塊→區塊。匯入前都可以改。</p>`;
  $('#ccp').value=CC_PROMPT;$('#ccCopy').onclick=()=>copyText(CC_PROMPT,$('#ccMsg'),$('#ccp'));
  const inp=$('#impFile'),dr=$('#drop');inp.onchange=()=>inp.files[0]&&impFile(inp.files[0]);
  dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('over')});dr.addEventListener('dragleave',()=>dr.classList.remove('over'));
@@ -1247,7 +1257,7 @@ function imgScene(){const T=curTab();if(!T||(!T.nodes.length&&!(T.frames||[]).le
   const hh=Math.max(34,lines.length*lh+py*2);if(n.color|0)back.push({t:'r',x,y,w,h:hh,r:10,fill:c.bg,stroke:c.bd,sw:1});
   if(todo){back.push({t:'r',x:x+px,y:y+py+sz*.18+(lh-sz)/2,w:18,h:18,r:5,fill:n.done?V('--ok'):'#ffffff',stroke:n.done?V('--ok'):'#a39b90',sw:1.5});if(n.done)back.push({t:'x',x:x+px+9,y:y+py+sz*.18+(lh-sz)/2+14,s:'✓',font:`700 13px ${SANS}`,fill:'#ffffff',anchor:'middle'})}
   lines.forEach((l,i)=>back.push({t:'x',x:tx,y:y+py+i*lh+lh*.5+sz*.36,s:l,font:fnt,fill:todo&&n.done?V('--mute'):'#3a3631'}));ext(x,y,w,hh)});
- T.nodes.forEach(n=>{const k=TYPES[n.type]?n.type:'process',ty=TYPES[k],c=V('--'+k),fl=V('--'+k+'F'),ct=V('--'+k+'T'),x=+n.x||0,y=+n.y||0,W=210,IW=182;let cy=y+10;const ops=[];
+ T.nodes.forEach(n=>{const k=TYPES[n.type]?n.type:'process',ty=TYPES[k],c=V('--'+k),fl=V('--'+k+'F'),ct=V('--'+k+'T'),x=+n.x||0,y=+n.y||0,W=+n.w||210,IW=W-28;let cy=y+10;const ops=[];
   const tf=`700 11px ${SANS}`;ops.push({t:'x',x:x+14,y:cy+12,s:ty.name,font:tf,fill:ct});cy+=19;
   const nf=`700 15px ${SANS}`;wrapT(ctx,n.title||'未命名',nf,IW).forEach(l=>{ops.push({t:'x',x:x+14,y:cy+15,s:l,font:nf,fill:'#2f2b27'});cy+=19.5});
   if(String(n.detail||'').trim()){cy+=4;const df=`400 12px ${SANS}`;wrapT(ctx,trunc(n.detail,70),df,IW,3).forEach(l=>{ops.push({t:'x',x:x+14,y:cy+12.5,s:l,font:df,fill:V('--mute')});cy+=17})}
