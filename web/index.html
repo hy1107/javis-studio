@@ -49,10 +49,13 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 .pnb{display:inline-flex;align-items:center;gap:8px;border-color:transparent;color:var(--ink)}.pnb svg{color:var(--dim)}.pnb:hover svg{color:var(--ink)}
 .app.home .cvo,.app:not(.home) .hmo{display:none!important}
 .app.home{grid-template-rows:auto 1fr}.app.shelf .main{display:none}.app:not(.shelf) #shelf{display:none}.app.home #shelf{display:none}
-#shelf{overflow:auto;min-height:0}.sw2{max-width:1180px;margin:0 auto;padding:26px 28px 60px}
-.tab.ptab{color:var(--ink);font-weight:500;margin-right:6px}.tab.ptab .pc2{font-size:12px;color:var(--dim);margin-left:6px;font-weight:400}
-.tab.ptab.on{border-color:var(--ln)}.tabs .tsep{width:1px;background:var(--ln);margin:8px 6px 0}
-.shh{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.shh h1{font:700 26px/1.2 "Noto Serif TC",serif;margin:0;flex:1}
+#shelf{overflow:auto;min-height:0}.sw2{max-width:1180px;margin:0 auto;padding:30px 28px 60px}
+.tab.papt{gap:6px;color:var(--ink);font-weight:500}.tab.papt .ic{color:var(--mute)}.tab.papt.on .ic{color:var(--acc)}.tab.papt .pc2{font-size:12px;color:var(--dim);font-weight:400}
+.tabs .tsep{width:1px;background:var(--ln);margin:10px 6px 8px;flex:none}
+.ic{flex:none;vertical-align:-2px}
+.tab .tname{outline:none}.tab input.tedit{width:auto;min-width:80px;max-width:260px;min-height:0;padding:1px 6px;font-size:15px;border-radius:6px;border:1px solid var(--acc)}
+.shh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}.shh h1{font:700 28px/1.2 "Noto Serif TC",serif;margin:0;flex:1}
+.shadd .msg:empty{display:none}.shadd{padding-bottom:16px}
 .shadd{background:var(--p1);border:1px solid var(--ln);border-radius:16px;padding:6px 18px 12px;margin-bottom:22px}
 .shadd .drop{padding:26px 16px}
 .ppgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:12px}
@@ -66,8 +69,8 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 .nprow{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--ln);font-size:14px;flex-wrap:wrap}.nprow .n{flex:1;min-width:200px}.nprow button{min-height:30px;padding:3px 12px;font-size:13px}
 body.pdfdrag::after{content:'放開滑鼠，加入論文 PDF';position:fixed;inset:12px;z-index:90;border:3px dashed var(--acc);border-radius:20px;background:#f4f1ecd9;display:flex;align-items:center;justify-content:center;font:600 22px/1.4 "Noto Serif TC",serif;color:var(--acc);pointer-events:none}.app.home #tabs,.app.home .main{display:none}.app:not(.home) #home{display:none}
 #home{overflow:auto;min-height:0}
-.hw{max-width:1180px;margin:0 auto;padding:34px 28px 60px}
-.hh{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.hw{max-width:1180px;margin:0 auto;padding:30px 28px 60px}
+.hh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:20px}.hh label.hint{margin:0}
 .hh h1{font:700 28px/1.2 "Noto Serif TC",serif;margin:0;flex:1}
 .hh select{width:auto;min-height:36px;padding:6px 10px;font-size:14px}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
@@ -187,7 +190,7 @@ mark.hit{background:#ffd27a;border-radius:2px;color:inherit}mark.hit.cur{backgro
 <section id="reader" aria-label="論文閱讀器">
  <div class="rd-top"><button id="rdBack" class="ghost" title="回到畫布">‹ 返回</button><div class="tt"><b id="rdTitle"></b><span id="rdSub"></span></div>
   <input id="rdQ" type="search" placeholder="搜尋原文與譯文（⌘F）" aria-label="搜尋"><span class="cnt" id="rdCnt"></span>
-  <button id="rdPair" class="ghost" aria-pressed="false" title="在每段中文下方顯示英文原文">中英對照</button>
+  <button id="rdPair" class="ghost" aria-pressed="false" title="在每段中文下方顯示英文原文">中英對照</button><button id="rdCite" class="ghost" title="複製 APA 引用，或標題＋連結">複製引用</button>
   <select id="rdStatus" aria-label="閱讀狀態"><option value="unread">未讀</option><option value="reading">閱讀中</option><option value="read">已讀</option></select></div>
  <div class="rd-prog" id="rdProg"></div>
  <div class="rd-main"><div class="rd-text" id="rdText"></div>
@@ -259,7 +262,8 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 .rk{display:inline-block;font:500 11px/1.6 "Noto Sans TC",sans-serif;padding:0 7px;border-radius:999px;border:1px solid var(--ln2);color:var(--mute);background:#fff;white-space:nowrap;vertical-align:1px}
 .rk.q1{color:#4f6a58;border-color:#bcd3c2;background:#eef4ef}.rk.q2{color:#465e73;border-color:#c3d0db;background:#eef2f6}.rk.cf{color:#6f5872;border-color:#d8c9d9;background:#f5eff5}.rk.pp{color:#87553a;border-color:#e5cbb8;background:#f8efe9}
 .pend{display:inline-block;font-size:12px;color:var(--warn);border:1px solid #e3d2a8;border-radius:999px;padding:0 8px;margin-left:6px}
-.lf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.lf label{margin:0 0 2px}
+.lf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.lf input,.lf select{min-height:38px;padding:6px 10px;font-size:15px}
+#rlist .ref .row button{min-height:32px;padding:4px 12px;font-size:13px}#rlist .ref .row{align-items:center}.lf label{margin:0 0 2px}
 @media(max-width:600px){.lf{grid-template-columns:1fr 1fr}}
 .bub.refhl{box-shadow:0 0 0 3px #e9cdb9,0 3px 10px #6b5d4a1a}
 .frm{position:absolute;border-radius:22px;background:var(--fc);border:1px solid var(--fb)}
@@ -335,7 +339,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .chip{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--ln2);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
 .chip button{border:0;background:none;padding:0 6px;min-height:24px;color:var(--mute)}
-.issues{list-style:none;padding:0;margin:6px 0 0}
+.issues{list-style:none;padding:0;margin:6px 0 0}.uref{display:flex;flex-direction:column;min-width:0;flex:1}.uref .mono{font-size:12px;color:var(--acc)}.uref span:last-child{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .issues li button{width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--ln);border-radius:0;padding:8px 2px;display:flex;gap:8px;align-items:center;font-size:14px}
 .hint{font-size:13px;color:var(--mute);line-height:1.6}
 .hint kbd{background:#fff;border:1px solid var(--ln2);border-radius:4px;padding:0 5px;font-size:12px}
@@ -515,8 +519,8 @@ function renderTop(){$('.app').classList.toggle('home',!P&&!opening);$('.app').c
  $('#projName').disabled=!P||!!(P&&P.meta.inbox);const ib2=!!(P&&P.meta.inbox);['#impBtn','#expBtn'].forEach(s=>{const e=$(s);if(e)e.style.display=ib2?'none':''});$('#projName').querySelector('svg').style.display=ib2?'none':'';
  const hap=$('#homeAddPaper');if(hap)hap.style.display=LOCAL&&store?'':'none';$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
 function renderTabs(){const el=$('#tabs');if(!P){el.innerHTML='';return}const np=Object.values(papers).filter(s=>s.hasPdf).length;
- if(P.meta.inbox){el.innerHTML=`<button class="tab ptab on" data-tab="@papers">📄 論文${np?`<span class="pc2">${np}</span>`:''}</button>`;return}
- el.innerHTML=(LOCAL?`<button class="tab ptab${view==='papers'?' on':''}" data-tab="@papers" title="加入論文 PDF、翻譯、閱讀">📄 論文${np?`<span class="pc2">${np}</span>`:''}</button><span class="tsep"></span>`:'')+P.meta.tabs.map(t=>`<button class="tab${view!=='papers'&&t.id===tid?' on':''}" data-tab="${esc(t.id)}">${t.sec?`<b>${esc(t.sec)}</b>`:''}${esc(t.name||'未命名')}<span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span>${P.meta.tabs.length>1?`<span class="tclose" data-tclose="${esc(t.id)}" role="button" tabindex="-1" aria-label="刪除頁籤 ${esc(t.name||'未命名')}" title="刪除這個頁籤">×</span>`:''}</button>`).join('')+'<button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'}
+ if(P.meta.inbox){el.innerHTML=`<button class="tab papt on" data-tab="@papers"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>論文${np?`<span class="pc2">${np}</span>`:''}</button>`;return}
+ el.innerHTML=(LOCAL?`<button class="tab papt${view==='papers'?' on':''}" data-tab="@papers" title="加入論文 PDF、翻譯、閱讀"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>論文${np?`<span class="pc2">${np}</span>`:''}</button><span class="tsep"></span>`:'')+P.meta.tabs.map(t=>`<button class="tab${view!=='papers'&&t.id===tid?' on':''}" data-tab="${esc(t.id)}" title="點兩下可以改名">${t.sec?`<b>${esc(t.sec)}</b>`:''}<span class="tname">${esc(t.name||'未命名')}</span><span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span>${P.meta.tabs.length>1?`<span class="tclose" data-tclose="${esc(t.id)}" role="button" tabindex="-1" aria-label="刪除頁籤 ${esc(t.name||'未命名')}" title="刪除這個頁籤">×</span>`:''}</button>`).join('')+'<button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'}
 function renderTools(){const T=curTab();$('#tools').innerHTML=!T?'':Object.entries(TYPES).map(([k,v])=>`<button class="t-${k}" data-add="${k}"><span class="sw"></span>${v.name}</button>`).join('')+
  `<button data-tool="frame" title="用區塊把泡泡分成階段">＋ 區塊</button><button data-tool="note" title="在畫布上放一段文字（註解、說明）">＋ 文字</button><button data-tool="todo" title="放一個可以打勾的待辦事項">＋ 待辦</button><span class="sep"></span><button data-tool="undo" ${(undoS[tid]||[]).length?'':'disabled'} title="Ctrl+Z">復原</button><button data-tool="layout" title="依流程順序自動排列">自動排列</button><button data-tool="refs" aria-pressed="${showRefs}" title="在畫布上顯示文獻卡片與細線">${showRefs?'隱藏文獻':'顯示文獻'}</button><button data-tool="img" title="把這個頁籤存成 PNG 或 SVG 圖片">匯出圖片</button>`;
  $('#zoomBox').style.display=T?'flex':'none';$('#zoomBox [data-tool=z1]').textContent=Math.round(zoom*100)+'%'}
@@ -716,7 +720,7 @@ function renderInspector(){if(!P){insp.innerHTML='<p class="hint">建立或選�
  <label>這一節的進度</label><div class="seg">${Object.entries(TST).map(([k,v])=>`<button data-tst="${k}" class="${(TST[m.status]?m.status:'plan')===k?'on':''}">${v}</button>`).join('')}</div>
  ${(()=>{const td=T.notes.filter(n=>n.kind==='todo');return td.length?`<p class="hint" style="margin:8px 0 0">這個頁籤的待辦：還有 ${td.filter(n=>!n.done).length} 項，完成 ${td.filter(n=>n.done).length} 項。</p>`:''})()}
  ${(()=>{const cited=new Set();Object.values(P.tabs).forEach(X=>X.nodes.concat(X.edges).forEach(q=>(q.refs||[]).forEach(r=>cited.add(r))));const un=refList().filter(r=>!cited.has(r.id));
- return`<div class="blk"><div class="rh">尚未被引用的文獻<span class="hint">${un.length} 篇</span></div>${un.length?`<ul class="issues">${un.slice(0,30).map(r=>`<li><button data-unref="${esc(r.id)}"><span class="dot draft"></span><span class="mono" style="font-size:13px">${esc(r.key)}</span> ${esc(trunc(r.title,28))}</button></li>`).join('')}</ul>${un.length>30?`<p class="hint">還有 ${un.length-30} 篇</p>`:''}<p class="hint">選取泡泡或連線後，在右側「參考文獻」的下拉選單就能掛上。</p><div class="row"><button data-act="find">請 Claude 為這個頁籤找文獻</button></div>`:`<p class="hint">${Object.keys(P.refs).length?'文獻庫裡每一篇都至少被引用了一次。':'文獻庫還是空的。'}</p><div class="row"><button data-act="find">請 Claude 為這個頁籤找文獻</button></div>`}</div>`})()}
+ return`<div class="blk"><div class="rh">尚未被引用的文獻<span class="hint">${un.length} 篇</span></div>${un.length?`<ul class="issues">${un.slice(0,30).map(r=>`<li><button data-unref="${esc(r.id)}"><span class="dot draft"></span><span class="uref"><span class="mono">${esc(r.key)}</span><span>${esc(r.title||'')}</span></span></button></li>`).join('')}</ul>${un.length>30?`<p class="hint">還有 ${un.length-30} 篇</p>`:''}<p class="hint">選取泡泡或連線後，在右側「參考文獻」的下拉選單就能掛上。</p><div class="row"><button data-act="find">請 Claude 為這個頁籤找文獻</button></div>`:`<p class="hint">${Object.keys(P.refs).length?'文獻庫裡每一篇都至少被引用了一次。':'文獻庫還是空的。'}</p><div class="row"><button data-act="find">請 Claude 為這個頁籤找文獻</button></div>`}</div>`})()}
  <div class="blk"><div class="rh">健康檢查<span class="hint">${T.nodes.length} 泡泡 · ${T.edges.length} 連線</span></div>${L.length?`<ul class="issues">${L.slice(0,40).map(i=>`<li><button data-go="${esc(i.k)}:${esc(i.id)}"><span class="dot ${i.s}"></span>${esc(i.m)}</button></li>`).join('')}</ul>${L.length>40?`<p class="hint">還有 ${L.length-40} 項</p>`:''}`:`<p class="hint">${T.nodes.length?'全部泡泡和連線都有確認過的理由，可以匯出了。':'還沒有泡泡。'}</p>`}</div>
   <div class="blk"><div class="rh">頁籤操作</div><div class="row"><button data-act="tl">← 左移</button><button data-act="tr">右移 →</button><button class="danger" data-act="tdel">刪除頁籤</button></div></div>
  <div class="blk hint">從泡泡右側的圓點拖曳到另一個泡泡，就會建立連線。<br>選取後按 <kbd>Delete</kbd> 刪除，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 復原，<kbd>Esc</kbd> 取消選取。</div>`}
@@ -748,6 +752,14 @@ insp.addEventListener('click',e=>{const xb=e.target.closest('[data-xk],[data-xs]
  if(a==='tl'&&i>0){[ts[i-1],ts[i]]=[ts[i],ts[i-1]];touch('meta');renderTabs()}
  if(a==='tr'&&i<ts.length-1){[ts[i+1],ts[i]]=[ts[i],ts[i+1]];touch('meta');renderTabs()}
  if(a==='tdel'){if(ts.length<2){b.textContent='至少要留一個頁籤';return}confirmDelTab(tid)}});
+$('#tabs').addEventListener('dblclick',e=>{const b=e.target.closest('[data-tab]');if(!b||!P||b.dataset.tab==='+'||b.dataset.tab==='@papers'||b.querySelector('.tedit'))return;editTabName(b.dataset.tab)});
+/* 雙擊頁籤改名：可以打「3.2 方法」，前面的數字會放進章節 */
+function editTabName(id){const t=P.meta.tabs.find(x=>x.id===id),b=$(`#tabs [data-tab="${CSS.escape(id)}"]`);if(!t||!b)return;
+ const inp=document.createElement('input');inp.className='tedit';inp.value=(t.sec?t.sec+' ':'')+(t.name||'');inp.setAttribute('aria-label','頁籤名稱');inp.size=Math.max(6,inp.value.length+2);
+ b.querySelector('b')?.remove();b.querySelector('.tname').replaceWith(inp);inp.focus();inp.select();let done=false;
+ const fin=ok=>{if(done)return;done=true;if(ok){const v=inp.value.trim(),m=/^(\d+(?:\.\d+)*)\s+(.+)$/.exec(v);if(v){if(m){t.sec=m[1];t.name=m[2]}else t.name=v;touch('meta')}}renderTabs();if(!sel)renderInspector()};
+ inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true)}if(e.key==='Escape'){e.preventDefault();fin(false)}});inp.addEventListener('input',()=>{inp.size=Math.max(6,inp.value.length+2)});
+ inp.addEventListener('blur',()=>fin(true));inp.addEventListener('click',e=>e.stopPropagation());inp.addEventListener('dblclick',e=>e.stopPropagation())}
 function confirmDelTab(id){const ts=P.meta.tabs,t=ts.find(x=>x.id===id);if(!t||ts.length<2)return;const T=P.tabs[id]||{nodes:[],edges:[],notes:[],frames:[]};
  const parts=[T.nodes.length?`${T.nodes.length} 個泡泡`:'',(T.edges||[]).length?`${T.edges.length} 條連線`:'',(T.frames||[]).length?`${T.frames.length} 個區塊`:'',(T.notes||[]).length?`${T.notes.length} 段文字或待辦`:''].filter(Boolean);
  const name=`${t.sec?t.sec+' ':''}${t.name||'未命名'}`;
@@ -825,8 +837,8 @@ function libRender(){const box=$('#libBody');if(!box)return;if(addRid!==undefine
  box.innerHTML=`<div class="row"><input id="libq" type="search" placeholder="搜尋 key、標題、作者、筆記" value="${esc(libQ)}" style="flex:1;min-width:180px"><button id="padd" class="pri">＋ 加入論文 PDF</button><button id="radd">＋ 手動新增</button><button id="rpaste">貼上 Claude 結果</button></div>
  <div class="seg"><button data-lf="all" class="${libFilter==='all'?'on':''}">全部（${refList().length}）</button><button data-lf="un" class="${libFilter==='un'?'on':''}">尚未被引用（${unc}）</button><button data-lf="pen" class="${libFilter==='pen'?'on':''}">Claude 推薦待確認（${pen}）</button></div>
  <div class="lf"><div><label for="lyf">年份從</label><input id="lyf" inputmode="numeric" value="${esc(libYF)}" placeholder="2019"></div><div><label for="lyt">到</label><input id="lyt" inputmode="numeric" value="${esc(libYT)}" placeholder="2026"></div>
- <div><label for="lrk">分區</label><select id="lrk">${[['all','全部'],['q1','只看 Q1'],['q12','Q1–Q2'],['cf','會議論文'],['pp','預印本'],['none','未標分區']].map(([v,t])=>`<option value="${v}"${libRk===v?' selected':''}>${t}</option>`).join('')}</select></div></div>
- <div class="lf" style="grid-template-columns:minmax(0,1fr)"><div><label for="lrs">閱讀狀態</label><select id="lrs">${[['all','全部'],['pdf','有 PDF'],['unread','未讀'],['reading','閱讀中'],['read','已讀'],['nopdf','還沒有 PDF']].map(([v,t])=>`<option value="${v}"${libRs===v?' selected':''}>${t}</option>`).join('')}</select></div></div>
+ <div><label for="lrk">分區</label><select id="lrk">${[['all','全部'],['q1','只看 Q1'],['q12','Q1–Q2'],['cf','會議論文'],['pp','預印本'],['none','未標分區']].map(([v,t])=>`<option value="${v}"${libRk===v?' selected':''}>${t}</option>`).join('')}</select></div>
+ <div><label for="lrs">閱讀狀態</label><select id="lrs">${[['all','全部'],['pdf','有 PDF'],['unread','未讀'],['reading','閱讀中'],['read','已讀'],['nopdf','還沒有 PDF']].map(([v,t])=>`<option value="${v}"${libRs===v?' selected':''}>${t}</option>`).join('')}</select></div></div>
  <p class="hint" style="margin:6px 0 0">顯示 ${list.length} 篇</p>
  <details style="margin-top:4px"><summary class="hint" style="cursor:pointer">從 BibTeX 匯入</summary><textarea id="bib" rows="5" placeholder="@inproceedings{key, title={...}, author={...}, year={...}}" style="margin-top:8px;font-family:ui-monospace,monospace;font-size:13px"></textarea><div class="row"><button id="bibgo">匯入</button></div><p class="msg" id="bibmsg"></p></details>
  <div id="rlist">${list.map(r=>{const u=usedIn(r.id),att=o&&(o.refs||[]).includes(r.id);return`<div class="ref"><div class="k">${esc(r.key)}</div><div class="t">${esc(r.title)}</div><div class="m">${esc(r.authors)}${r.year?` (${esc(r.year)})`:''}${r.venue?' · '+esc(r.venue):''}${r.publisher?' · '+esc(r.publisher):''} ${rkBadge(r)}${r.cites?` · 被引用 ${esc(r.cites)} 次`:''}${pendR(r)?'<span class="pend">Claude 推薦・待確認</span>':''}${statBadge(papers[r.id])}${/^https:\/\//.test(r.link||'')?` · <a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:var(--dataT)">連結</a>`:''}</div>${r.note?`<div class="n">${esc(r.note)}</div>`:''}
@@ -1246,7 +1258,8 @@ function imgRender(){const box=$('#imgBody');if(!box)return;const S=imgScene();i
   catch(er){m.style.color='var(--warn)';m.textContent=er&&er.code==='declined'?'已取消下載。':'無法下載：'+(er&&er.message||'請稍後再試')}finally{d.disabled=false}})}
 
 /* ---------- tabs & projects ---------- */
-$('#tabs').addEventListener('click',e=>{const x=e.target.closest('[data-tclose]');if(x&&P){e.stopPropagation();return confirmDelTab(x.dataset.tclose)}const b=e.target.closest('[data-tab]');if(!b||!P)return;const id=b.dataset.tab;if(id==='@papers'){view='papers';sel=null;return renderAll()}view='canvas';
+$('#tabs').addEventListener('click',e=>{const x=e.target.closest('[data-tclose]');if(x&&P){e.stopPropagation();return confirmDelTab(x.dataset.tclose)}const b=e.target.closest('[data-tab]');if(!b||!P)return;const id=b.dataset.tab;if(b.querySelector('.tedit'))return;if(id==='@papers'){view='papers';sel=null;return renderAll()}
+ if(id===tid&&view!=='papers'){if(e.detail>=2)editTabName(id);return}view='canvas';
  if(id==='+'){const t={id:uid('t'),sec:'',name:'新頁籤'};P.meta.tabs.push(t);P.tabs[t.id]={id:t.id,goal:'',nodes:[],edges:[],frames:[]};touch('meta');touch('tabs',t.id);tid=t.id;sel=null;renderAll();setTimeout(()=>{const f=$('#t-name');f&&(f.focus(),f.select())},30);return}
  if(sug&&sug.ac)sug.ac.abort();sug=null;tid=id;sel=null;pref(P.meta.id,tid);renderAll();stage.scrollTo(0,0)});
 function pref(pid,t){try{localStorage.setItem('bubble-thesis-pref',JSON.stringify({pid,tid:t||null}))}catch(_){}}
@@ -1274,7 +1287,7 @@ function cardHTML(p){const s=homeStats[p.id]||{tabs:(p.tabs||[]).length,nodes:0,
  const bkT=!bkOn?'<span class="bk no">未開啟自動備份</span>':bp&&bp.last?`<span class="bk">備份：${esc(fmtWhen(bp.last))}</span>`:'<span class="bk no">尚未備份</span>';
  return`<article class="pc" tabindex="0" data-open="${esc(p.id)}" aria-label="打開 ${esc(p.name||'未命名專案')}">
  <h2>${esc(p.name||'未命名專案')}</h2>${p.topic?`<p class="tp">${esc(p.topic)}</p>`:''}
- <div class="ct"><span><b>${s.tabs}</b> 個頁籤</span><span><b>${s.nodes}</b> 個泡泡</span><span><b>${s.refs}</b> 篇文獻</span></div>${LOCAL?`<button class="ghost" data-shelf="${esc(p.id)}" style="align-self:flex-start;min-height:30px;padding:2px 10px;font-size:13px">📄 ${s.papers?`論文 ${s.papers} 篇 · 已讀 ${s.read||0}`:'加入論文 PDF'}</button>`:''}
+ <div class="ct"><span><b>${s.tabs}</b> 個頁籤</span><span><b>${s.nodes}</b> 個泡泡</span><span><b>${s.refs}</b> 篇文獻</span></div>${LOCAL?`<button class="ghost" data-shelf="${esc(p.id)}" style="align-self:flex-start;min-height:30px;padding:2px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>${s.papers?`論文 ${s.papers} 篇 · 已讀 ${s.read||0}`:'加入論文 PDF'}</button>`:''}
  <div class="prog" role="img" aria-label="已完成 ${st.done} 節，可以寫了 ${st.ready} 節，規劃中 ${st.plan} 節"><i class="pd" style="width:${st.done/tot*100}%"></i><i class="pr" style="width:${st.ready/tot*100}%"></i></div>
  <div class="pl"><span><i class="k" style="background:var(--ok)"></i>已完成 ${st.done}</span><span><i class="k" style="background:#c9b27a"></i>可以寫了 ${st.ready}</span><span><i class="k" style="background:var(--ln2)"></i>規劃中 ${st.plan}</span></div>
  ${s.todo?`<span class="todo-b">待辦 ${s.todo} 項</span>`:''}
@@ -1339,7 +1352,7 @@ async function bkRender(){const body=$('#bkBody'),pill=$('#bkPill');if(!body)ret
  const np=Object.keys(s.projects||{}).length;body.innerHTML=`<p class="hint">每個專案一個資料夾。每天第一次打開時檢查，有改過的專案才會多存一份；一直開著的話每小時檢查一次。每個專案保留最近 <b>${s.keep}</b> 份，目前有 ${np} 個專案有備份。</p>
   <p class="mono" style="font-size:13px;overflow-wrap:anywhere">${esc(s.dir)}</p><p class="hint">上次檢查：<b>${fmtAgo(s.last)}</b></p>${bad?`<div class="warnbox">上次備份失敗：${esc(bad)}</div>`:''}
   <div class="row"><button class="pri" id="bkNow">立即備份</button>${s.canChoose?'<button id="bkPick">換資料夾</button><button class="ghost" id="bkRev">打開備份資料夾</button>':''}<button class="ghost" id="bkOff">關閉自動備份</button></div><p class="msg" id="bkMsg"></p>
-  <p class="hint">還原：在主頁專案卡片的「⋯ → 歷史版本」選一份；換電腦時，在新的 Paper Javis 按「匯入」選任何一個備份檔。${s.oldFull?`<br>備份資料夾裡還有 ${s.oldFull} 份舊版的「全部專案」備份，一樣可以匯入。`:''}</p>`;
+  <p class="hint">還原：在主頁專案卡片的「⋯ → 歷史版本」選一份；換電腦時，在新的 Paper Javis 主頁按「匯入專案」選任何一個備份檔。${s.oldFull?`<br>備份資料夾裡還有 ${s.oldFull} 份舊版的「全部專案」備份，一樣可以匯入。`:''}</p>`;
  const msg=$('#bkMsg');$('#bkNow').onclick=async e=>{e.target.disabled=true;e.target.textContent='備份中…';try{const r=await apiJ('POST','/api/backup/now',{});await bkRender();const m=$('#bkMsg');if(m){m.style.color='';m.textContent=r.made.made.length?`已備份 ${r.made.made.length} 個有變動的專案${r.made.skipped?`，${r.made.skipped} 個沒有變動所以略過`:''}。`:'所有專案都沒有變動，不需要再存一份。'}bkReminder()}catch(er){await bkRender();const m=$('#bkMsg');if(m){m.style.color='var(--bad)';m.textContent=er.message}}};
  const pk=$('#bkPick');pk&&(pk.onclick=async()=>{const r=await apiJ('POST','/api/backup/choose',{}).catch(()=>({canceled:true}));if(r.canceled)return;try{await apiJ('POST','/api/backup/set',{dir:r.path});await apiJ('POST','/api/backup/now',{});bkRender()}catch(er){msg.style.color='var(--bad)';msg.textContent=er.message}});
  const rv=$('#bkRev');rv&&(rv.onclick=()=>apiJ('POST','/api/backup/reveal',{}).catch(()=>{}));
@@ -1446,10 +1459,10 @@ function homePapersHTML(){const all=homePapers,q=hpQ.toLowerCase();
  <select id="hpProj" aria-label="專案"><option value="all">所有專案</option>${all.some(x=>x.inbox)?`<option value="inbox"${hpProj==='inbox'?' selected':''}>未分專案</option>`:''}${projs.map(([id,n])=>`<option value="${esc(id)}"${hpProj===id?' selected':''}>${esc(n)}</option>`).join('')}</select>
  <select id="hpSt" aria-label="閱讀狀態">${[['all','全部狀態'],['unread','未讀'],['reading','閱讀中'],['read','已讀']].map(([v,t])=>`<option value="${v}"${hpSt===v?' selected':''}>${t}</option>`).join('')}</select>
  <select id="hpSort" aria-label="排序">${[['opened','最近打開'],['added','最近加入'],['title','標題']].map(([v,t])=>`<option value="${v}"${hpSort===v?' selected':''}>${t}</option>`).join('')}</select>`:''}
- <button class="pri" id="hpAdd">＋ 加入論文</button></div>
+ </div>
  ${all.length?(list.map(x=>{const t=x.trans,N=t.target||0,pc=N&&t.state!=='none'?Math.round((t.targetDone||0)/N*100):0;return`<div class="hpr" tabindex="0" data-hp="${esc(x.pid)}|${esc(x.rid)}">
   <img class="th" alt="" data-thumb="${esc(x.pid)}|${esc(x.rid)}" ${x.thumb?`src="/api/projects/${enc(x.pid)}/papers/${enc(x.rid)}/thumb"`:''}>
-  <div><h3>${esc(x.title||x.key||'未命名論文')}</h3><div class="mt">${esc([trunc(x.authors||'',60),x.year,x.venue].filter(Boolean).join(' · '))}<span class="pchip${x.inbox?' ib':''}" data-hproj="${esc(x.pid)}" title="${x.inbox?'還沒放進專案':'打開這個專案的論文頁'}">${x.inbox?'未分專案':'📁 '+esc(x.project)}</span></div></div>
+  <div><h3>${esc(x.title||x.key||'未命名論文')}</h3><div class="mt">${esc([trunc(x.authors||'',60),x.year,x.venue].filter(Boolean).join(' · '))}<span class="pchip${x.inbox?' ib':''}" data-hproj="${esc(x.pid)}" title="${x.inbox?'還沒放進專案':'打開這個專案的論文頁'}">${x.inbox?'未分專案':'<svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'+esc(x.project)}</span></div></div>
   <div class="rt"><span class="rstat ${x.status}">${RS[x.status]||'未讀'}</span><span class="bar"><i style="width:${pc}%"></i></span><small>${esc(transLabel({hasPdf:true,pages:x.pages,trans:t}))}</small></div></div>`}).join('')||'<p class="hint">沒有符合的論文。</p>'):'<p class="hint">還沒有論文。按「＋ 加入論文」，可以放進某個專案，或先放在「未分專案」收集研究素材；也可以直接把 PDF 拖進視窗。</p>'}</div>`}
 function bindHomePapers(){const q=$('#hpQ');if(q)q.oninput=()=>{hpQ=q.value;const p=q.selectionStart;renderHome();const n=$('#hpQ');n.focus();n.setSelectionRange(p,p)};
  const pj=$('#hpProj');pj&&(pj.onchange=()=>{hpProj=pj.value;renderHome()});const st=$('#hpSt');st&&(st.onchange=()=>{hpSt=st.value;renderHome()});
@@ -1457,7 +1470,7 @@ function bindHomePapers(){const q=$('#hpQ');if(q)q.oninput=()=>{hpQ=q.value;cons
  const ad=$('#hpAdd');ad&&(ad.onclick=e=>{e.stopPropagation();addPaperMenu(ad)});homeThumbs()}
 $('#homeAddPaper').onclick=e=>{e.stopPropagation();addPaperMenu($('#homeAddPaper'))};
 function addPaperMenu(btn){closeMenu();const d=document.createElement('div');d.className='menu';d.id='pmenu';const ps=projects.filter(p=>!p.inbox);
- d.innerHTML=`<div class="hint" style="padding:4px 12px 6px">加到哪裡？</div><button data-to="inbox">未分專案（先收集素材）</button>${ps.length?'<hr>':''}${ps.map(p=>`<button data-to="${esc(p.id)}">📁 ${esc(p.name||'未命名專案')}</button>`).join('')}`;
+ d.innerHTML=`<div class="hint" style="padding:4px 12px 6px">加到哪裡？</div><button data-to="inbox">未分專案（先收集素材）</button>${ps.length?'<hr>':''}${ps.map(p=>`<button data-to="${esc(p.id)}" style="display:flex;gap:8px;align-items:center"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>${esc(p.name||'未命名專案')}</button>`).join('')}`;
  document.body.appendChild(d);const r=btn.getBoundingClientRect();d.style.top=Math.min(r.bottom+4,innerHeight-d.offsetHeight-10)+'px';d.style.left=Math.max(10,Math.min(r.left,innerWidth-d.offsetWidth-10))+'px';
  d.addEventListener('click',async e=>{const b=e.target.closest('[data-to]');if(!b)return;closeMenu();openPaperPlace(b.dataset.to)})}
 async function openPaperPlace(to){let pid=to;if(to==='inbox'){try{pid=(await apiJ('POST','/api/inbox',{})).pid;projects=await apiJ('GET','/api/projects')}catch(_){return}}await openProject(pid,null,'papers');return pid}
@@ -1471,6 +1484,22 @@ async function thumbRun(){if(thumbBusy)return;thumbBusy=true;await window.PJ_loa
  try{const doc=await window.pdfjsLib.getDocument({url:`/api/projects/${enc(pid)}/papers/${enc(rid)}/file`,isEvalSupported:false}).promise,pg=await doc.getPage(1),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:180/v1.width}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
   await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;doc.destroy();const blob=await new Promise(r=>cv.toBlob(r,'image/png'));img.src=URL.createObjectURL(blob);
   fetch(`/api/projects/${enc(pid)}/papers/${enc(rid)}/thumb`,{method:'PUT',headers:{'Content-Type':'image/png'},body:blob}).catch(()=>{})}catch(_){}}thumbBusy=false}
+/* ---------- 複製引用：APA、標題＋連結 ---------- */
+function paperLink(r,s){const src=(s&&s.source)||'',ax=/^arXiv:(.+)$/.exec(src);if(ax)return'https://arxiv.org/abs/'+ax[1];if(/^https?:\/\//.test(src))return src;const l=r.link||'';return/^10\./.test(l)?'https://doi.org/'+l:l}
+function apaAuthors(a){const list=String(a||'').split(/\s*;\s*/).map(x=>x.trim()).filter(Boolean).map(n=>{if(/,/.test(n)){const[l,f]=n.split(/\s*,\s*/);return`${l}, ${initials(f)}`}const p=n.split(/\s+/);if(p.length<2)return n;const last=p.pop();return`${last}, ${initials(p.join(' '))}`});
+ if(!list.length)return'';if(list.length===1)return list[0];if(list.length===2)return`${list[0]}, & ${list[1]}`;if(list.length>20)return list.slice(0,19).join(', ')+', … '+list[list.length-1];return list.slice(0,-1).join(', ')+', & '+list[list.length-1]}
+function initials(f){return String(f||'').split(/[\s.]+/).filter(Boolean).map(w=>w.split('-').map(x=>x[0].toUpperCase()+'.').join('-')).join(' ')}
+function citeText(rid,kind){const r=P.refs[rid]||{},s=papers[rid]||{},m=(s.meta)||{},title=r.title||m.title||'',link=paperLink(r,s);
+ if(kind==='link'){const zh=(m.title_zh||'').trim();return(zh&&zh!==title?`${zh}（${title}）`:title)+(link?'\n'+link:'')}
+ const au=apaAuthors(r.authors||m.authors),yr=r.year||m.year||'n.d.',ax=/^arXiv:(\d{4}\.\d{4,5})/.exec(s.source||'')||/arxiv\.org\/abs\/(\d{4}\.\d{4,5})/.exec(link);
+ let venue=r.venue||m.venue||'';if(ax&&(!venue||/arxiv/i.test(venue)))venue='arXiv preprint arXiv:'+ax[1];
+ const t=title.replace(/[.\s]+$/,'');return`${au?au+' ':''}(${yr}). ${t}.${venue?' '+venue.replace(/[.\s]+$/,'')+'.':''}${link?' '+link:''}`}
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:95;background:#3a3631;color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;box-shadow:0 6px 20px #0003';document.body.appendChild(d);setTimeout(()=>d.remove(),1800)}
+function citeMenu(rid,btn){closeMenu();const d=document.createElement('div');d.className='menu';d.id='pmenu';d.style.zIndex='80';
+ d.innerHTML=`<button data-cite="apa"><b>APA</b><span class="hint">　英文論文常用</span></button><button data-cite="link"><b>標題＋連結</b><span class="hint">　傳給別人</span></button>`;
+ document.body.appendChild(d);const r=btn.getBoundingClientRect();d.style.top=Math.min(r.bottom+4,innerHeight-d.offsetHeight-10)+'px';d.style.left=Math.max(10,Math.min(r.left,innerWidth-d.offsetWidth-10))+'px';
+ d.addEventListener('click',async e=>{const b=e.target.closest('[data-cite]');if(!b)return;e.stopPropagation();closeMenu();const t=citeText(rid,b.dataset.cite);
+  try{await navigator.clipboard.writeText(t);toast(b.dataset.cite==='apa'?'已複製 APA 引用':'已複製標題和連結')}catch(_){openModal(`${head('複製引用')}<textarea class="out" rows="5" readonly>${esc(t)}</textarea><p class="hint">無法自動複製，請全選後按 ⌘C。</p>`)}})}
 /* ---------- 論文頁（每個專案一頁） ---------- */
 let shelfF='all',shelfPoll=null;
 function renderShelf(){const el=$('#shelf');if(!P||view!=='papers'){clearInterval(shelfPoll);shelfPoll=null;return}$('#refCount').textContent=Object.keys(P.refs).length;
@@ -1482,11 +1511,11 @@ function renderShelf(){const el=$('#shelf');if(!P||view!=='papers'){clearInterva
  <div class="ppgrid">${list.map(r=>{const s=papers[r.id],t=s.trans,N=t.target||0,pc=N&&t.state!=='none'?Math.round((t.targetDone||0)/N*100):0;return`<article class="pp" tabindex="0" data-read="${esc(r.id)}" aria-label="閱讀 ${esc(r.title||r.key)}">
   <h3>${esc(r.title||r.key)}</h3><div class="au">${esc([r.key,r.authors&&trunc(r.authors,50),r.year].filter(Boolean).join(' · '))}</div>
   <div>${statBadge(s)}</div><div class="pr"><span class="bar"><i style="width:${pc}%"></i></span><span>${esc(transLabel(s))}</span></div>
-  <div class="row"><button class="pri" data-read="${esc(r.id)}">閱讀</button><button class="ghost" data-move="${esc(r.id)}">移到…</button></div></article>`}).join('')||'<p class="hint">沒有符合的論文。</p>'}</div>`:'<p class="hint">還沒有論文。把 PDF 拖到上面的框裡就可以開始。</p>'}
+  <div class="row"><button class="pri" data-read="${esc(r.id)}">閱讀</button><button class="ghost" data-cite-btn="${esc(r.id)}">複製引用</button><button class="ghost" data-move="${esc(r.id)}">移到…</button></div></article>`}).join('')||'<p class="hint">沒有符合的論文。</p>'}</div>`:'<p class="hint">還沒有論文。把 PDF 拖到上面的框裡就可以開始。</p>'}
  ${no.length?`<div class="nopdf"><h3>文獻庫裡還沒附 PDF 的文獻（${no.length}）</h3>${no.map(r=>`<div class="nprow"><span class="n">${esc(r.title||r.key)}<span class="hint">　${esc([r.key,r.year].filter(Boolean).join(' · '))}</span></span><button data-attach="${esc(r.id)}">附上 PDF</button></div>`).join('')}</div>`:''}</div>`;
  addPaperView($('#shelfAdd'),null,{inline:true,onAdded:()=>{loadPapers().then(()=>{renderTabs();renderShelf()})}});
  clearInterval(shelfPoll);shelfPoll=Object.values(papers).some(s=>s.trans&&s.trans.state==='running')?setInterval(async()=>{if(view!=='papers'||!P||rdEl.classList.contains('on'))return;const a=$('#psrc'),keep=a&&a.value,foc=document.activeElement===a;await loadPapers();renderTabs();renderShelf();const b=$('#psrc');if(b&&keep){b.value=keep;if(foc)b.focus()}},4000):null}
-$('#shelf').addEventListener('click',e=>{const mv=e.target.closest('[data-move]');if(mv){e.stopPropagation();return movePaper(mv.dataset.move)}const f=e.target.closest('[data-sf]');if(f){shelfF=f.dataset.sf;return renderShelf()}
+$('#shelf').addEventListener('click',e=>{const cb=e.target.closest('[data-cite-btn]');if(cb){e.stopPropagation();return citeMenu(cb.dataset.citeBtn,cb)}const mv=e.target.closest('[data-move]');if(mv){e.stopPropagation();return movePaper(mv.dataset.move)}const f=e.target.closest('[data-sf]');if(f){shelfF=f.dataset.sf;return renderShelf()}
  const at=e.target.closest('[data-attach]');if(at){openModal(`${head('附上 PDF',esc(P.refs[at.dataset.attach]?.title||''))}<div id="attBody"></div>`);addPaperView($('#attBody'),at.dataset.attach,{inline:true});return}
  const rd=e.target.closest('[data-read]');if(rd)openReader(rd.dataset.read)});
 $('#shelf').addEventListener('keydown',e=>{const c=e.target.closest&&e.target.closest('.pp');if(c&&e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openReader(c.dataset.read)}});
@@ -1526,7 +1555,7 @@ async function openReader(rid){if(!LOCAL)return;await window.PJ_loadVendor();clo
  try{R.pdf=await window.pdfjsLib.getDocument({url:pURL(rid,'file'),isEvalSupported:false}).promise}catch(_){R.pdf=null}if(R.rid===rid&&R.tab==='pdf')rdSide()
  clearInterval(R.poll);R.poll=setInterval(rdPoll,2500)}
 function rdClose(){clearInterval(R.poll);R.poll=null;rdEl.classList.remove('on');rdPop(null);if(R.rid&&R.s)rdState({lastPage:R.page});R.rid=null;if(rdFromHome){rdFromHome=false;goHome();return}if(P){loadPapers().then(()=>{renderTabs();if(view==='papers')renderShelf()});if(view!=='papers')renderInspector()}}
-$('#rdBack').onclick=rdClose;
+$('#rdBack').onclick=rdClose;$('#rdCite').onclick=e=>{e.stopPropagation();if(R.rid)citeMenu(R.rid,e.currentTarget)};
 function rdHead(){const r=P.refs[R.rid]||{};$('#rdTitle').textContent=r.title||r.key||'論文';$('#rdSub').textContent=[r.key,r.authors&&trunc(r.authors,60),r.year,r.venue].filter(Boolean).join(' · ');
  $('#rdStatus').value=(R.s&&R.s.status)||'unread';const pb=$('#rdPair');pb.setAttribute('aria-pressed',R.pair);rdText.classList.toggle('pair',R.pair)}
 $('#rdPair').onclick=()=>{R.pair=!R.pair;try{localStorage.setItem('pj-pair',R.pair?'1':'0')}catch(_){}rdHead()};
