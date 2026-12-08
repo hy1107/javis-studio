@@ -164,6 +164,10 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 .tn .tr{position:absolute;right:-5px;top:50%;width:10px;height:26px;margin-top:-13px;cursor:ew-resize;border-radius:5px;background:var(--ln2);opacity:0}
 .tn:hover .tr,.tn.sel .tr{opacity:.8}
 #marq{position:absolute;border:1.5px dashed var(--acc);background:#b07a5c14;border-radius:4px;pointer-events:none;display:none}
+.tab{display:inline-flex;align-items:center}.tclose{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0 -6px 0 6px;border-radius:6px;color:var(--dim);font-size:16px;line-height:1;opacity:0}
+.tab:hover .tclose,.tab.on .tclose{opacity:1}.tclose:hover{background:#f0dcd5;color:var(--bad)}
+.cv{position:relative}#zoomBox{position:absolute;left:14px;bottom:14px;z-index:5;display:flex;align-items:center;gap:2px;background:var(--p1);border:1px solid var(--ln2);border-radius:10px;padding:3px;box-shadow:0 2px 8px #6b5d4a1f}
+#zoomBox button{border:0;background:transparent;min-height:30px;min-width:32px;padding:2px 8px;font-size:14px;border-radius:7px}#zoomBox button:hover{background:var(--p2)}#zoomBox [data-tool=z1]{min-width:54px;font-size:13px;color:var(--mute)}
 .tab .ts{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:7px;vertical-align:1px;background:var(--ln2)}.tab .ts.ready{background:#c9b27a}.tab .ts.done{background:var(--ok)}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{min-height:32px;padding:4px 12px;font-size:13px}.seg button.on{background:var(--btn);border-color:var(--btn);color:#fff}
 .chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;color:var(--ink);margin:12px 0 0;cursor:pointer}.chk input{width:auto;margin-top:4px}
@@ -193,6 +197,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 </style>
 <main class="main">
  <div class="cv"><div class="tools" id="tools"></div>
+ <div id="zoomBox" role="group" aria-label="縮放"><button data-tool="zo" aria-label="縮小" title="縮小（⌘ / Ctrl + 滾輪也可以）">−</button><button data-tool="z1" title="回到 100%">100%</button><button data-tool="zi" aria-label="放大" title="放大">＋</button></div>
  <div id="stage" aria-label="泡泡畫布">
   <div id="sizer"><div id="world"><div id="frames"></div><div id="tnotes"></div><div id="marq"></div><svg id="wires"><defs>
    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#9b9286"/></marker>
@@ -393,9 +398,10 @@ function renderTop(){$('.app').classList.toggle('home',!P&&!opening);$('#projNam
  const ib=$('#impBtn');ib.textContent=P?'匯入流程圖':'匯入專案';ib.title=P?'把 draw.io 流程圖或 md 文件轉成泡泡，加到這個專案':'從備份檔還原專案，或把 draw.io 流程圖／md 文件建成新專案';
  $('#projName').disabled=!P;$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
 function renderTabs(){const el=$('#tabs');if(!P){el.innerHTML='';return}
- el.innerHTML=P.meta.tabs.map(t=>`<button class="tab${t.id===tid?' on':''}" data-tab="${esc(t.id)}">${t.sec?`<b>${esc(t.sec)}</b>`:''}${esc(t.name||'未命名')}<span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span></button>`).join('')+'<button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'}
+ el.innerHTML=P.meta.tabs.map(t=>`<button class="tab${t.id===tid?' on':''}" data-tab="${esc(t.id)}">${t.sec?`<b>${esc(t.sec)}</b>`:''}${esc(t.name||'未命名')}<span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span>${P.meta.tabs.length>1?`<span class="tclose" data-tclose="${esc(t.id)}" role="button" tabindex="-1" aria-label="刪除頁籤 ${esc(t.name||'未命名')}" title="刪除這個頁籤">×</span>`:''}</button>`).join('')+'<button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'}
 function renderTools(){const T=curTab();$('#tools').innerHTML=!T?'':Object.entries(TYPES).map(([k,v])=>`<button class="t-${k}" data-add="${k}"><span class="sw"></span>${v.name}</button>`).join('')+
- `<button data-tool="frame" title="用區塊把泡泡分成階段">＋ 區塊</button><button data-tool="note" title="在畫布上放一段文字（註解、說明）">＋ 文字</button><button data-tool="todo" title="放一個可以打勾的待辦事項">＋ 待辦</button><span class="sep"></span><button data-tool="undo" ${(undoS[tid]||[]).length?'':'disabled'} title="Ctrl+Z">復原</button><button data-tool="layout" title="依流程順序自動排列">自動排列</button><button data-tool="refs" aria-pressed="${showRefs}" title="在畫布上顯示文獻卡片與細線">${showRefs?'隱藏文獻':'顯示文獻'}</button><button data-tool="img" title="把這個頁籤存成 PNG 或 SVG 圖片">匯出圖片</button><span class="sep"></span><button data-tool="zo" aria-label="縮小">−</button><button data-tool="z1">${Math.round(zoom*100)}%</button><button data-tool="zi" aria-label="放大">＋</button>`}
+ `<button data-tool="frame" title="用區塊把泡泡分成階段">＋ 區塊</button><button data-tool="note" title="在畫布上放一段文字（註解、說明）">＋ 文字</button><button data-tool="todo" title="放一個可以打勾的待辦事項">＋ 待辦</button><span class="sep"></span><button data-tool="undo" ${(undoS[tid]||[]).length?'':'disabled'} title="Ctrl+Z">復原</button><button data-tool="layout" title="依流程順序自動排列">自動排列</button><button data-tool="refs" aria-pressed="${showRefs}" title="在畫布上顯示文獻卡片與細線">${showRefs?'隱藏文獻':'顯示文獻'}</button><button data-tool="img" title="把這個頁籤存成 PNG 或 SVG 圖片">匯出圖片</button>`;
+ $('#zoomBox').style.display=T?'flex':'none';$('#zoomBox [data-tool=z1]').textContent=Math.round(zoom*100)+'%'}
 
 /* ---------- render: canvas ---------- */
 const tnotesEl=$('#tnotes'),nodesEl=$('#nodes'),wg=$('#wg'),elabs=$('#elabs'),stage=$('#stage'),framesEl=$('#frames');
@@ -526,6 +532,7 @@ function layoutTab(T,hOf){if(!T.nodes.length)return;const ord=order(T),dep={};or
   const d0=Math.min(...g.ids.map(i=>dep[i])),cols={};g.ids.forEach(i=>{const c=dep[i]-d0;(cols[c]=cols[c]||[]).push(i)});const pad=g.f?{x:70,y:64}:{x:60,y:0};let maxR=0,maxB=0;
   Object.entries(cols).forEach(([c,ids])=>{let yy=cy+pad.y;ids.forEach(i=>{const n=node(T,i);n.x=pad.x+c*320;n.y=yy;yy+=H(n)+50;maxR=Math.max(maxR,n.x+210);maxB=Math.max(maxB,yy-50)})});
   if(g.f){g.f.x=40;g.f.y=cy;g.f.w=Math.max(maxR-40+60,360);g.f.h=maxB-cy+40}cy=maxB+(g.f?80:60)})}
+$('#zoomBox').addEventListener('click',e=>{const b=e.target.closest('[data-tool]');if(!b)return;const t=b.dataset.tool,r=stage.getBoundingClientRect();zoomAt(t==='z1'?1:+(zoom+(t==='zi'?.1:-.1)).toFixed(2),r.width/2,r.height/2)});
 $('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.add)return addNode(b.dataset.add);const t=b.dataset.tool;
  if(t==='undo')doUndo();else if(t==='frame')addFrame();else if(t==='note'||t==='todo')addNote(t);else if(t==='refs'){showRefs=!showRefs;try{localStorage.setItem('bt-showrefs',showRefs?'1':'0')}catch(_){}if(!showRefs&&sel&&(sel.k==='r'||sel.k==='l'))sel=null;renderTools();renderCanvas();renderInspector()}else if(t==='layout'){const T=curTab();if(!T.nodes.length)return;pushUndo();layoutTab(T,nodeH);touchTab();renderCanvas()}
  else if(t==='img')openImgExport();else{const r=stage.getBoundingClientRect();zoomAt(t==='z1'?1:+(zoom+(t==='zi'?.1:-.1)).toFixed(2),r.width/2,r.height/2)}});
@@ -622,8 +629,15 @@ insp.addEventListener('click',e=>{const xb=e.target.closest('[data-xk],[data-xs]
  const ts=P.meta.tabs,i=ts.findIndex(t=>t.id===tid);
  if(a==='tl'&&i>0){[ts[i-1],ts[i]]=[ts[i],ts[i-1]];touch('meta');renderTabs()}
  if(a==='tr'&&i<ts.length-1){[ts[i+1],ts[i]]=[ts[i],ts[i+1]];touch('meta');renderTabs()}
- if(a==='tdel'){if(ts.length<2){b.textContent='至少要留一個頁籤';return}if(!b.dataset.sure){b.dataset.sure=1;b.textContent=`確定刪除？內含 ${T.nodes.length} 個泡泡`;return}
-  ts.splice(i,1);delete P.tabs[tid];dirty.tabs.delete(tid);dirty.dTabs.add(tid);touch('meta');tid=ts[Math.max(0,i-1)].id;sel=null;renderAll()}});
+ if(a==='tdel'){if(ts.length<2){b.textContent='至少要留一個頁籤';return}confirmDelTab(tid)}});
+function confirmDelTab(id){const ts=P.meta.tabs,t=ts.find(x=>x.id===id);if(!t||ts.length<2)return;const T=P.tabs[id]||{nodes:[],edges:[],notes:[],frames:[]};
+ const parts=[T.nodes.length?`${T.nodes.length} 個泡泡`:'',(T.edges||[]).length?`${T.edges.length} 條連線`:'',(T.frames||[]).length?`${T.frames.length} 個區塊`:'',(T.notes||[]).length?`${T.notes.length} 段文字或待辦`:''].filter(Boolean);
+ const name=`${t.sec?t.sec+' ':''}${t.name||'未命名'}`;
+ openModal(`${head('刪除頁籤「'+esc(name)+'」？')}<p>${parts.length?'這個頁籤裡有 '+parts.join('、')+'，會一起刪除。':'這個頁籤是空的。'}刪除後無法用「復原」找回${homeBk&&homeBk.enabled?'，只能從主頁「⋯ → 歷史版本」的備份還原':''}。</p>
+ <div class="row" style="margin-top:16px"><button class="danger" id="tdGo">確定刪除</button><button class="ghost" data-x>取消</button></div>`);
+ setTimeout(()=>{const c=md.querySelector('[data-x]:not(.x)')||md.querySelector('button.ghost');c&&c.focus()},30);
+ $('#tdGo').onclick=()=>{const i=ts.findIndex(x=>x.id===id);if(i<0)return closeModal();ts.splice(i,1);delete P.tabs[id];dirty.tabs.delete(id);dirty.dTabs.add(id);touch('meta');delete undoS[id];
+  if(tid===id){tid=ts[Math.max(0,i-1)].id;sel=null;pref(P.meta.id,tid)}closeModal();renderAll()}}
 
 /* ---------- AI suggestion ---------- */
 function describe(n){const t=TYPES[n.type]||TYPES.process;return[`[${t.name}] ${n.title||'未命名'}`,n.desc&&`內容：${n.desc}`,n.detail&&`${t.det}：${n.detail}`,n.formula&&`公式：${n.formula}`,n.figure&&`對應圖表：${n.figure}`,n.rationale&&`作者目前寫的理由：${n.rationale}`].filter(Boolean).join('\n')}
@@ -1100,7 +1114,7 @@ function imgRender(){const box=$('#imgBody');if(!box)return;const S=imgScene();i
   catch(er){m.style.color='var(--warn)';m.textContent=er&&er.code==='declined'?'已取消下載。':'無法下載：'+(er&&er.message||'請稍後再試')}finally{d.disabled=false}})}
 
 /* ---------- tabs & projects ---------- */
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b||!P)return;const id=b.dataset.tab;
+$('#tabs').addEventListener('click',e=>{const x=e.target.closest('[data-tclose]');if(x&&P){e.stopPropagation();return confirmDelTab(x.dataset.tclose)}const b=e.target.closest('[data-tab]');if(!b||!P)return;const id=b.dataset.tab;
  if(id==='+'){const t={id:uid('t'),sec:'',name:'新頁籤'};P.meta.tabs.push(t);P.tabs[t.id]={id:t.id,goal:'',nodes:[],edges:[],frames:[]};touch('meta');touch('tabs',t.id);tid=t.id;sel=null;renderAll();setTimeout(()=>{const f=$('#t-name');f&&(f.focus(),f.select())},30);return}
  if(sug&&sug.ac)sug.ac.abort();sug=null;tid=id;sel=null;pref(P.meta.id,tid);renderAll();stage.scrollTo(0,0)});
 function pref(pid,t){try{localStorage.setItem('bubble-thesis-pref',JSON.stringify({pid,tid:t||null}))}catch(_){}}
