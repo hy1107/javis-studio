@@ -239,6 +239,8 @@ function projectData(pid) {
   const out = { meta: { ...meta, id: pid }, tabs: listDir(path.join(d, 'tabs')), refs: listDir(path.join(d, 'refs')) };
   const papers = paperSmall(pid);
   if (Object.keys(papers).length) out.papers = papers;
+  const synth = listDir(path.join(d, 'synth'));
+  if (Object.keys(synth).length) out.synth = synth;
   return out;
 }
 // 內容指紋：只看專案內容，不看 updatedAt 這類時間欄位
@@ -452,7 +454,7 @@ function paperSummary(pid, rid) {
   return { rid, pages: p.pages || 0, hasPdf, status: p.status || 'unread', lastPage: p.lastPage || 1, addedAt: p.addedAt || 0, source: p.source || '',
     trans: { state: busy ? 'running' : (t.state === 'running' ? 'paused' : t.state || 'none'), done: done.length, failed: Object.keys(t.failed || {}).filter(n => (t.failed[n] || 0) >= 3).map(Number), error: t.error || '', model: t.model || '',
       range: t.range || { mode: 'all' }, stopAt: t.stopAt || 0, target: targetPages(p).length, targetDone: (() => { const tg = new Set(targetPages(p)); return done.filter(n => tg.has(n)).length; })() },
-    meta: withZhTitle(pid, rid, p.meta) };
+    meta: withZhTitle(pid, rid, p.meta), extracted: fs.existsSync(path.join(paperDir(pid, rid), 'extract.json')) };
 }
 // 舊的翻譯沒有中文標題：從第一頁譯文裡找和英文標題相同的那一段
 function withZhTitle(pid, rid, meta) {
@@ -728,7 +730,7 @@ function paperSmall(pid) {
   const out = {};
   for (const rid of Object.keys(listPapers(pid))) {
     const d = paperDir(pid, rid);
-    out[rid] = { paper: readPaper(pid, rid), notes: readJSON(path.join(d, 'notes.json')), chat: readJSON(path.join(d, 'chat.json')), done: pagesDone(pid, rid) };
+    out[rid] = { paper: readPaper(pid, rid), notes: readJSON(path.join(d, 'notes.json')), chat: readJSON(path.join(d, 'chat.json')), extract: readJSON(path.join(d, 'extract.json')), done: pagesDone(pid, rid) };
   }
   return out;
 }
@@ -742,8 +744,9 @@ function mirrorPapers(pid, destRoot) {
   }
 }
 // 還原：寫回小檔，再到備份資料夾找 PDF 和譯文
-function restorePapers(pid, papers, wantRids) {
+function restorePapers(pid, papers, wantRids, synth) {
   const got = [];
+  for (const [id, r] of Object.entries(synth || {})) if (ID_RE.test(id) && r) writeJSON(path.join(PROJ, pid, 'synth', id + '.json'), { ...r, id });
   for (const [rid, s] of Object.entries(papers || {})) {
     if (!ID_RE.test(rid) || !s || !s.paper) continue;
     const d = paperDir(pid, rid);
@@ -751,6 +754,7 @@ function restorePapers(pid, papers, wantRids) {
     writeJSON(path.join(d, 'paper.json'), { ...pp, rid });
     if (s.notes) writeJSON(path.join(d, 'notes.json'), s.notes);
     if (s.chat) writeJSON(path.join(d, 'chat.json'), s.chat);
+    if (s.extract) writeJSON(path.join(d, 'extract.json'), s.extract);
   }
   const rids = new Set([...(wantRids || []), ...Object.keys(papers || {})]);
   const root = bk().dir;
@@ -774,8 +778,10 @@ function restorePapers(pid, papers, wantRids) {
   return got;
 }
 function copyPapers(fromPid, toPid) {
-  const s = path.join(PROJ, fromPid, 'papers'), d = path.join(PROJ, toPid, 'papers');
-  if (fs.existsSync(s) && !fs.existsSync(d)) fs.cpSync(s, d, { recursive: true });
+  for (const sub of ['papers', 'synth']) {
+    const s = path.join(PROJ, fromPid, sub), d = path.join(PROJ, toPid, sub);
+    if (fs.existsSync(s) && !fs.existsSync(d)) fs.cpSync(s, d, { recursive: true });
+  }
 }
 async function readRaw(req, max) {
   return new Promise((resolve, reject) => {
@@ -830,7 +836,7 @@ async function handlePapers(req, res, p, m, u) {
   if (p.length === 4 && m === 'GET') return sendJSON(res, listPapers(pid));
   if (p.length === 5 && p[4] === 'restore' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    return sendJSON(res, { found: restorePapers(pid, body.papers || {}, body.rids || []) });
+    return sendJSON(res, { found: restorePapers(pid, body.papers || {}, body.rids || [], body.synth) });
   }
   if (p.length === 5 && p[4] === 'copy-to' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
@@ -846,7 +852,7 @@ async function handlePapers(req, res, p, m, u) {
       if (!s) return sendJSON(res, null);
       const pages = {};
       for (const n of pagesDone(pid, rid)) { const j = readJSON(path.join(d, 'pages', n + '.json')); if (j) pages[n] = j.blocks; }
-      return sendJSON(res, { ...s, pageData: pages, notes: readJSON(path.join(d, 'notes.json')) || { highlights: [] }, chat: readJSON(path.join(d, 'chat.json')) || { msgs: [] } });
+      return sendJSON(res, { ...s, pageData: pages, extract: readJSON(path.join(d, 'extract.json')), notes: readJSON(path.join(d, 'notes.json')) || { highlights: [] }, chat: readJSON(path.join(d, 'chat.json')) || { msgs: [] } });
     }
     if (m === 'DELETE') {
       cancelPaper(pid, rid);
@@ -888,6 +894,12 @@ async function handlePapers(req, res, p, m, u) {
       else startTranslate(pid, rid, { retryFailed: body.action === 'retry', model: MODELS.has(body.model) ? body.model : undefined, range: body.range, page: body.action === 'page' ? body.page : undefined });
       return sendJSON(res, paperSummary(pid, rid));
     } catch (e) { return err(res, 400, e.message); }
+  }
+  // 逐篇擷取（研究動機、方法、資料…）：一篇只擷取一次，存起來給綜整用
+  if (act === 'extract') {
+    const f = path.join(d, 'extract.json');
+    if (m === 'GET') return sendJSON(res, readJSON(f));
+    if (m === 'PUT') { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } if (!fs.existsSync(d)) return err(res, 404, '這篇還沒有 PDF'); writeJSON(f, { ...body, at: Date.now() }); return sendJSON(res, { ok: true }); }
   }
   if (m === 'PUT' && ['state', 'notes', 'chat'].includes(act)) {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
@@ -959,6 +971,33 @@ async function handle(req, res) {
   }
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
+  // 文獻綜整報告：專案資料夾/synth/<id>.json
+  if (p[1] === 'projects' && p[3] === 'synth' && ID_RE.test(p[2] || '')) {
+    const SD = path.join(PROJ, p[2], 'synth');
+    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(SD)).map(r => ({ id: r.id, name: r.name, at: r.at, scope: r.scope, keys: (r.papers || []).length })).sort((a, b) => b.at - a.at));
+    if (p.length === 5 && ID_RE.test(p[4])) {
+      if (m === 'GET') { const r = readJSON(path.join(SD, p[4] + '.json')); return r ? sendJSON(res, r) : err(res, 404, '找不到這份綜整'); }
+      if (m === 'PUT') { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } writeJSON(path.join(SD, p[4] + '.json'), { ...body, id: p[4] }); return sendJSON(res, { ok: true }); }
+      if (m === 'DELETE') { fs.rmSync(path.join(SD, p[4] + '.json'), { force: true }); return sendJSON(res, { ok: true }); }
+    }
+  }
+  // 寫作 Skill：存在 data/skills，每個一個檔案
+  if (p[1] === 'skills') {
+    const SK = path.join(DATA, 'skills');
+    if (m === 'GET' && p.length === 2) return sendJSON(res, Object.values(listDir(SK)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+    if (p.length === 3 && ID_RE.test(p[2])) {
+      if (m === 'PUT') {
+        let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+        const name = String(body.name || '').trim().slice(0, 80), content = String(body.content || '');
+        if (!name || !content.trim()) return err(res, 400, '名稱和內容都要填');
+        if (content.length > 200000) return err(res, 400, 'Skill 內容太長（上限約 20 萬字）');
+        writeJSON(path.join(SK, p[2] + '.json'), { id: p[2], name, content, updatedAt: Date.now() });
+        return sendJSON(res, { ok: true });
+      }
+      if (m === 'DELETE') { fs.rmSync(path.join(SK, p[2] + '.json'), { force: true }); return sendJSON(res, { ok: true }); }
+    }
+  }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
   if (m === 'GET' && p[1] === 'claude' && p[2] === 'status') return sendJSON(res, await claudeStatus(u.searchParams.has('force')));
   if (p[1] === 'backup') {
