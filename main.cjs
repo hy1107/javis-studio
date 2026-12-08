@@ -74,7 +74,7 @@ function loginShellPath() {
 function envWithPath() {
   const home = os.homedir();
   const extra = process.platform === 'win32'
-    ? [path.join(home, '.local', 'bin'), path.join(process.env.APPDATA || '', 'npm')]
+    ? [path.join(home, '.local', 'bin'), path.join(process.env.APPDATA || '', 'npm'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links')]
     : [path.join(home, '.local/bin'), path.join(home, '.claude/local'), '/opt/homebrew/bin', '/usr/local/bin'];
   const parts = [...(shellPath ? shellPath.split(path.delimiter) : []), ...extra, ...(process.env.PATH || '').split(path.delimiter)];
   return { ...process.env, PATH: [...new Set(parts.filter(Boolean))].join(path.delimiter) };
@@ -213,10 +213,16 @@ const bk = () => {
   return Object.assign(b, { enabled: !!b.enabled, dir: b.dir || '', keep: b.keep || 30, last: b.last || 0, lastError: b.lastError || '', projects: b.projects || {} });
 };
 function suggestBackupDir() {
-  const home = os.homedir();
-  const icloud = path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
-  try { if (fs.statSync(icloud).isDirectory()) return { dir: path.join(icloud, 'Paper Javis 備份'), kind: 'icloud' }; } catch (_) { /* 沒開 iCloud */ }
-  return { dir: path.join(home, 'Documents', 'Paper Javis 備份'), kind: 'documents' };
+  const home = os.homedir(), isDir = d => { try { return !!d && fs.statSync(d).isDirectory(); } catch (_) { return false; } };
+  const name = 'Paper Javis 備份';
+  // Mac：iCloud 雲碟；Windows：iCloud for Windows → OneDrive → 文件
+  const icloud = process.platform === 'win32' ? path.join(home, 'iCloudDrive') : path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
+  if (isDir(icloud)) return { dir: path.join(icloud, name), kind: 'icloud' };
+  if (process.platform === 'win32') {
+    const od = process.env.OneDrive || process.env.OneDriveConsumer || path.join(home, 'OneDrive');
+    if (isDir(od)) return { dir: path.join(od, name), kind: 'onedrive' };
+  }
+  return { dir: path.join(home, 'Documents', name), kind: 'documents' };
 }
 // 資料夾和檔名不能用的字元換掉
 function safeName(s) {
