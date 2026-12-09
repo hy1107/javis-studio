@@ -128,7 +128,7 @@ mark.hl.hlz{background:none!important;padding:0;border-bottom:3px solid #e2c76a}
 .toff{display:inline-block;font-size:12px;color:#8a3f2c;background:#f6e3dc;border-radius:99px;padding:2px 10px}
 .tsec{margin:0 0 26px}.tsec h3{font:600 16px/1.3 "Noto Serif TC",serif;margin:0 0 10px}
 .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
-.wks{margin-bottom:28px}.wkchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.wkchips .wki{width:auto;margin:0}.wks .hh2 button{min-height:30px;padding:2px 10px}.wkg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}@media(max-width:900px){.wkg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wks{margin-bottom:28px}.brand{cursor:pointer}.hdash .wks .hh2 h2{font-size:28px}.wkchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.wkchips .wki{width:auto;margin:0}.wks .hh2 button{min-height:30px;padding:2px 10px}.wkg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}@media(max-width:900px){.wkg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .wkd{background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:8px;min-height:96px}.wkd.now{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.wkh{font-size:12px;color:var(--mute);margin-bottom:6px}.wkh span{float:right}.wkd.now .wkh{color:var(--acc);font-weight:600}
 .wki{display:block;width:100%;text-align:left;min-height:0;padding:4px 6px 4px 8px;margin-bottom:4px;border:0;border-left:3px solid var(--sc,#8a8175);border-radius:6px;background:#f6f2ea;font-size:12px;font-weight:400;line-height:1.35}.wki b{display:block;font-size:11px;color:var(--mute);font-weight:500}.wki.off{opacity:.5;text-decoration:line-through}.wki.ev{border-left-style:dashed}.wki.due{--sc:#b0603a;background:#fbefe7}
 .ids .idq{margin:2px 0 12px}.idb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}@media(max-width:800px){.idb{grid-template-columns:1fr}}
@@ -386,7 +386,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div class="app home">
 <div>
 <header class="top">
- <div class="brand"><i>Javis</i> Studio</div>
+ <div class="brand" id="brand" role="button" tabindex="0" title="回到 Javis Studio 主頁（本週行程）"><i>Javis</i> Studio</div>
  <button id="homeBtn" class="ghost cvo ib" title="回到主頁" aria-label="回到主頁"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg></button>
  <button id="projName" class="ghost cvo pnb" title="編輯專案資訊（名稱、研究主題、目標期刊、語言、引用格式）"><span class="pname" id="projNameT"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
  <div class="hsw hmo" id="hSw" role="group" aria-label="切換研究或教學" style="display:none"><button data-hm="research">研究</button><button data-hm="teach">教學</button></div>
@@ -708,7 +708,7 @@ function issues(T){const L=[];const touched=new Set();T.edges.forEach(e=>{touche
 function renderTop(){$('.app').classList.toggle('home',!P&&!opening);$('.app').classList.toggle('shelf',!!P&&(view==='papers'||view==='submit'||view==='ms'));$('#projNameT').textContent=P?(P.meta.name||'未命名專案'):opening?'載入中…':'';
  const ib=$('#impBtn');ib.textContent=P?'匯入流程圖':'匯入專案';ib.title=P?'把 draw.io 流程圖或 md 文件轉成泡泡，加到這個專案':'選 .json 備份檔，把專案還原回來';
  $('#projName').disabled=!P||!!(P&&P.meta.inbox);const ib2=!!(P&&P.meta.inbox);['#impBtn','#expBtn'].forEach(s=>{const e=$(s);if(e)e.style.display=ib2?'none':''});$('#projName').querySelector('svg').style.display=ib2?'none':'';
- const hap=$('#homeAddPaper');if(hap)hap.style.display=LOCAL&&store&&homeMode!=='teach'?'':'none';const np=$('#newProj');if(np)np.style.display=homeMode==='teach'&&LOCAL?'none':'';const sw=$('#hSw');if(sw){sw.style.display=LOCAL&&store?'':'none';sw.querySelectorAll('[data-hm]').forEach(b=>b.classList.toggle('on',b.dataset.hm===homeMode))}$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
+ const hap=$('#homeAddPaper');if(hap)hap.style.display=LOCAL&&store&&homeMode==='research'?'':'none';const np=$('#newProj');if(np)np.style.display=homeMode!=='research'&&LOCAL?'none':'';const sw=$('#hSw');if(sw){sw.style.display=LOCAL&&store?'':'none';sw.querySelectorAll('[data-hm]').forEach(b=>b.classList.toggle('on',b.dataset.hm===homeMode))}$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
 function renderTabs(){const el=$('#tabs');if(!P){el.innerHTML='';return}const np=Object.values(papers).filter(s=>s.hasPdf).length;
  if(P.meta.inbox){el.innerHTML=`<button class="tab papt on" data-tab="@papers"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>論文${np?`<span class="pc2">${np}</span>`:''}</button>`;return}
  if(P.meta.idea){el.innerHTML=`<button class="tab papt" data-tab="@idea">‹ 回到點子</button><span class="tsep"></span><div class="tscroll" id="tscroll">${P.meta.tabs.map(t=>`<button class="tab${view==='canvas'&&t.id===tid?' on':''}" data-tab="${esc(t.id)}"><span class="tname">${esc(t.name||'未命名')}</span></button>`).join('')}</div>`;return}
@@ -1028,6 +1028,7 @@ function projForm(m){const isNew=!m,cur=!!(m&&P&&P.meta.id===m.id);if(LOCAL&&!pr
   if(projects.length)openProject(projects[0].id);else renderAll()})}
 $('#newProj').onclick=()=>projForm(null);$('#projName').onclick=()=>P&&projForm(P.meta);
 $('#homeBtn').onclick=()=>goHome();
+{const br=$('#brand'),go=async()=>{if(!LOCAL)return goHome();if(P)await goHome();setHomeMode('home');scrollTo(0,0)};br.onclick=go;br.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}}
 
 /* ---------- library ---------- */
 let libRs='all';const rsOk=r=>{const s=papers[r.id],has=!!(s&&s.hasPdf);return libRs==='all'||(libRs==='pdf'?has:libRs==='nopdf'?!has:has&&s.status===libRs)};
@@ -1518,12 +1519,13 @@ function cardHTML(p){const s=homeStats[p.id]||{tabs:(p.tabs||[]).length,nodes:0,
  <div class="pf"><span>最後編輯：${esc(fmtWhen(pTime(p))||'—')}</span>${bkT}</div>
  <button class="pm" data-menu="${esc(p.id)}" aria-label="更多動作" title="更多動作">⋯</button></article>`}
 function renderHome(){const el=$('#home');if(!store){el.innerHTML='<div class="hw"><div class="hempty"><h2>連線中…</h2></div></div>';return}
+ if(LOCAL&&homeMode==='home'){if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML=`<div class="hw hdash">${weekStripHTML()}</div>`;return}
  if(LOCAL&&homeMode==='teach'){if(!TD){el.innerHTML=teachHTML();loadTeach().then(()=>{if(!P)renderHome()});return}const y=scrollY;el.innerHTML=teachHTML();el.querySelectorAll('.ttab textarea').forEach(tAuto);window.scrollTo(0,y);return}
  if(LOCAL){if(!ID){loadIdeas().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}if(!TD){loadTeach().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}
   if(IV.open&&ID){const h=homeIdeaPage();if(h){el.innerHTML=h;el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}}}
  const k=hSortKey(),list=[...projects].filter(p=>!hid(p)).sort(k==='name'?(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'zh-Hant'):k==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):(a,b)=>pTime(b)-pTime(a));
  const bkOn=homeBk&&homeBk.enabled&&homeBk.dir,st=claudeSt;
- el.innerHTML=`<div class="hw">${LOCAL?weekStripHTML()+ideasHTML():''}<div class="hh${LOCAL?' hh3':''}"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
+ el.innerHTML=`<div class="hw">${LOCAL?ideasHTML():''}<div class="hh${LOCAL?' hh3':''}"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
  ${list.length?`<div class="pgrid">${list.map(cardHTML).join('')}</div>`:`<div class="hempty"><h2>開始你的第一個論文專案</h2><p>每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。建立專案後，也可以在專案裡匯入 draw.io 流程圖或 md 文件。</p><div class="act"><button class="pri" id="e-new">建立新專案</button><button id="e-imp">從備份還原</button><button id="e-sample">載入範例</button></div></div>`}
  ${LOCAL?homePapersHTML():''}
  ${LOCAL?homeBooksHTML():''}
@@ -1864,8 +1866,8 @@ function weekStripHTML(){if(!LOCAL)return'';const nowM=monOf(today0()),mon=wkMon
  const hm=x=>/^\d{1,2}:\d{2}/.test(x||''),untimed=items.filter(i=>!hm(i.start)||!hm(i.end));
  const chips=[...untimed.map(i=>`<button class="wki${i.ev?' ev':''}" ${i.ev?`data-tev="${esc(i.ev.id)}"`:`data-tcourse="${esc(i.c.id)}"`} style="--sc:${esc(i.ev?'#8a8175':tSchool(i.c.school).color)}"><b>週${DOW[i.day-1]} ${fmd(i.date)}</b>${esc(i.ev?i.ev.title:i.c.name)}</button>`),
   ...due.map(x=>`<button class="wki due" data-wkd="${esc(x.pid)}" title="${esc(x.project+'・'+x.doc)}"><b>週${DOW[(pdt(x.due).getDay()+6)%7]} ${fmd(pdt(x.due))} 截止</b>${esc(trunc(x.text,40))}</button>`)];
- return`<div class="wks${wkOff?' off':''}"><div class="hh2"><h2>本週行程</h2><span class="cnt">${fmd(mon)}–${fmd(addD(mon,6))}</span><button class="ghost" data-wk="-" aria-label="上一週">‹</button>${+mon!==+nowM?'<button class="ghost" data-wk="0">本週</button>':''}<button class="ghost" data-wk="+" aria-label="下一週">›</button><button class="ghost" data-wk="t">${wkOff?'展開':'收合'}</button></div>
- ${wkOff?'':`${chips.length?`<div class="wkchips"><span class="hint">截止與沒排時間的：</span>${chips.join('')}</div>`:''}${TD?gridHTML(items):''}`}</div>`}
+ const dash=homeMode==='home';return`<div class="wks${wkOff&&!dash?' off':''}"><div class="hh2"><h2>${dash?'':''}本週行程</h2><span class="cnt">${fmd(mon)}–${fmd(addD(mon,6))}</span><button class="ghost" data-wk="-" aria-label="上一週">‹</button>${+mon!==+nowM?'<button class="ghost" data-wk="0">本週</button>':''}<button class="ghost" data-wk="+" aria-label="下一週">›</button>${dash?'':`<button class="ghost" data-wk="t">${wkOff?'展開':'收合'}</button>`}</div>
+ ${wkOff&&!dash?'':`${chips.length?`<div class="wkchips"><span class="hint">截止與沒排時間的：</span>${chips.join('')}</div>`:''}${TD?gridHTML(items):''}`}</div>`}
 /* 主頁：點子板 */
 function ideasHTML(){if(!LOCAL)return'';if(!ID)return'<div class="hsec2"><div class="hh2"><h2>點子與規劃</h2></div><p class="hint">載入中…</p></div>';
  const L=ID.ideas,col=s=>L.filter(x=>x.st===s),card=x=>`<div class="idc" draggable="true" data-idea="${esc(x.id)}" tabindex="0"><b>${esc(x.title||'（沒有標題）')}</b>${x.desc?`<div class="hint">${esc(trunc(x.desc,70))}</div>`:''}<div class="idm">${(x.tags||[]).map(t=>`<span class="idt">${esc(t)}</span>`).join('')}${(x.reading||[]).length?`<span class="hint">閱讀 ${x.reading.length}</span>`:''}${x.pid?'<span class="hint">有流程圖</span>':''}</div></div>`;
@@ -2956,7 +2958,7 @@ rdEl.addEventListener('mouseover',e=>{const p=e.target.closest('.npen');if(!p){n
 rdEl.addEventListener('click',e=>{const p=e.target.closest('.npen');if(!p)return;e.stopPropagation();ntip.style.display='none';const h=R.hl.find(x=>x.id===p.dataset.h);if(h)rdPop({h,rect:p.getBoundingClientRect()})},true);
 
 /* ---------- 教學：學期、課程、每週安排 ---------- */
-let TD=null,homeMode=(()=>{try{return localStorage.getItem('pj-hmode')||'research'}catch(_){return'research'}})();
+let TD=null,homeMode=(()=>{try{return localStorage.getItem('pj-hmode')||'home'}catch(_){return'home'}})();
 const TV={term:null,mon:null,course:null,q:'',scroll:null};
 const TCOL=['#B07A5C','#4F7A8C','#6B8E5A','#8C6A9E','#C2913A','#5A7DB0','#A0605F','#5E8C84'];
 const DOW=['一','二','三','四','五','六','日'];
