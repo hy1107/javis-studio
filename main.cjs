@@ -1157,11 +1157,11 @@ async function handle(req, res) {
   }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
   if (p[1] === 'teaching' && p.length === 2) {
-    if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [] });
+    if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [], events: [] });
     if (m === 'PUT') {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
       if (!body || !Array.isArray(body.terms) || !Array.isArray(body.courses)) return err(res, 400, '格式錯誤');
-      writeJSON(TEACH(), { schools: Array.isArray(body.schools) ? body.schools : [], terms: body.terms, courses: body.courses, updatedAt: Date.now() });
+      writeJSON(TEACH(), { schools: Array.isArray(body.schools) ? body.schools : [], terms: body.terms, courses: body.courses, events: Array.isArray(body.events) ? body.events : [], updatedAt: Date.now() });
       return sendJSON(res, { ok: true });
     }
   }
