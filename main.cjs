@@ -241,12 +241,14 @@ function projectData(pid) {
   if (Object.keys(papers).length) out.papers = papers;
   const synth = listDir(path.join(d, 'synth'));
   if (Object.keys(synth).length) out.synth = synth;
+  const clips = listDir(path.join(d, 'clips'));
+  if (Object.keys(clips).length) out.clips = clips;
   return out;
 }
 // 內容指紋：只看專案內容，不看 updatedAt 這類時間欄位
 function digest(data) {
   const { updatedAt, ...meta } = data.meta;
-  return crypto.createHash('sha1').update(JSON.stringify({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null })).digest('hex');
+  return crypto.createHash('sha1').update(JSON.stringify({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null, clips: data.clips || null })).digest('hex');
 }
 const markOf = d => { try { return fs.readFileSync(path.join(d, MARK), 'utf8').trim(); } catch (_) { return ''; } };
 // 找到（必要時建立或改名）這個專案的備份資料夾
@@ -288,6 +290,7 @@ function backupProject(pid, force) {
     return { pid, skipped: true };
   }
   const folder = projectFolder(b.dir, pid, data.meta.name, true), dir = path.join(b.dir, folder);
+  if (data.clips) mirrorClips(pid, path.join(dir, '素材'));
   if (data.papers && !(pid === BOOKS && b.bookPdfs === false)) mirrorPapers(pid, path.join(dir, '論文')); // PDF 和譯文：有變才複製（書的 PDF 可以在設定裡關掉）
   const base = safeName(data.meta.name) + ' ' + stampNow();
   let name = base + '.json', i = 2;
@@ -743,6 +746,24 @@ function mirrorPapers(pid, destRoot) {
     for (const n of pagesDone(pid, rid)) cp(path.join(src, 'pages', n + '.json'), path.join(dst, 'pages', n + '.json'));
   }
 }
+function mirrorClips(pid, dst) {
+  const src = path.join(PROJ, pid, 'clips');
+  for (const f of fs.readdirSync(src).filter(f => f.endsWith('.png'))) {
+    const a = path.join(src, f), b = path.join(dst, f);
+    try { if (!fs.existsSync(b) || fs.statSync(b).size !== fs.statSync(a).size) { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(a, b); } } catch (_) { /* 略過 */ }
+  }
+}
+// 還原素材夾：寫回說明，再到備份資料夾的「素材」找圖片
+function restoreClips(pid, clips) {
+  const CD = path.join(PROJ, pid, 'clips'), root = bk().dir; let folders = [];
+  try { folders = root ? fs.readdirSync(root).filter(f => !f.startsWith('.')) : []; } catch (_) { /* 略過 */ }
+  for (const [id, c] of Object.entries(clips || {})) {
+    if (!ID_RE.test(id) || !c) continue;
+    writeJSON(path.join(CD, id + '.json'), { ...c, id });
+    if (fs.existsSync(path.join(CD, id + '.png'))) continue;
+    for (const fd of folders) { const f = path.join(root, fd, '素材', id + '.png'); if (fs.existsSync(f)) { fs.copyFileSync(f, path.join(CD, id + '.png')); break; } }
+  }
+}
 // 還原：寫回小檔，再到備份資料夾找 PDF 和譯文
 function restorePapers(pid, papers, wantRids, synth) {
   const got = [];
@@ -779,7 +800,7 @@ function restorePapers(pid, papers, wantRids, synth) {
   return got;
 }
 function copyPapers(fromPid, toPid) {
-  for (const sub of ['papers', 'synth']) {
+  for (const sub of ['papers', 'synth', 'clips']) {
     const s = path.join(PROJ, fromPid, sub), d = path.join(PROJ, toPid, sub);
     if (fs.existsSync(s) && !fs.existsSync(d)) fs.cpSync(s, d, { recursive: true });
   }
@@ -894,6 +915,7 @@ async function handlePapers(req, res, p, m, u) {
   if (p.length === 4 && m === 'GET') return sendJSON(res, listPapers(pid));
   if (p.length === 5 && p[4] === 'restore' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+    if (body.clips) restoreClips(pid, body.clips);
     return sendJSON(res, { found: restorePapers(pid, body.papers || {}, body.rids || [], body.synth) });
   }
   if (p.length === 5 && p[4] === 'copy-to' && m === 'POST') {
@@ -1029,6 +1051,34 @@ async function handle(req, res) {
   }
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
+  // 素材夾：專案資料夾/clips/<id>.png＋<id>.json（截取的圖表）
+  if (p[1] === 'projects' && p[3] === 'clips' && ID_RE.test(p[2] || '')) {
+    const CD = path.join(PROJ, p[2], 'clips');
+    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(CD)).filter(c => fs.existsSync(path.join(CD, c.id + '.png'))).sort((a, b) => (b.at || 0) - (a.at || 0)));
+    if (m === 'POST' && p.length === 4) {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      const buf = Buffer.from(String(body.png || '').replace(/^data:image\/png;base64,/, ''), 'base64');
+      if (buf.slice(1, 4).toString('latin1') !== 'PNG') return err(res, 400, '圖片格式錯誤');
+      const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      fs.mkdirSync(CD, { recursive: true }); fs.writeFileSync(path.join(CD, id + '.png'), buf);
+      writeJSON(path.join(CD, id + '.json'), { ...(body.meta || {}), id, at: Date.now() });
+      return sendJSON(res, { id });
+    }
+    const id = String(p[4] || '').replace(/\.png$/, '');
+    if (!ID_RE.test(id)) return err(res, 404, '找不到');
+    const f = path.join(CD, id + '.png'), jf = path.join(CD, id + '.json');
+    if (m === 'GET' && /\.png$/.test(p[4])) { if (!fs.existsSync(f)) return err(res, 404, '找不到'); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
+    if (m === 'PUT' && p.length === 5) { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } const c = readJSON(jf); if (!c) return err(res, 404, '找不到'); writeJSON(jf, { ...c, ...body, id }); return sendJSON(res, { ok: true }); }
+    if (m === 'DELETE' && p.length === 5) { fs.rmSync(f, { force: true }); fs.rmSync(jf, { force: true }); return sendJSON(res, { ok: true }); }
+    if (m === 'POST' && p[5] === 'copy-to') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      const to = String(body.to || ''); if (!ID_RE.test(to) || !fs.existsSync(path.join(PROJ, to, 'meta.json')) || !fs.existsSync(f)) return err(res, 400, '請選另一個專案');
+      const nid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), TD = path.join(PROJ, to, 'clips');
+      fs.mkdirSync(TD, { recursive: true }); fs.copyFileSync(f, path.join(TD, nid + '.png')); writeJSON(path.join(TD, nid + '.json'), { ...(readJSON(jf) || {}), id: nid, at: Date.now() });
+      return sendJSON(res, { id: nid });
+    }
+  }
   // 文獻綜整報告：專案資料夾/synth/<id>.json
   if (p[1] === 'projects' && p[3] === 'synth' && ID_RE.test(p[2] || '')) {
     const SD = path.join(PROJ, p[2], 'synth');
@@ -1069,6 +1119,7 @@ async function handle(req, res) {
       ensureBooks(); let n = 0;
       for (const [rid, r] of Object.entries(body.refs || {})) if (ID_RE.test(rid) && r && !fs.existsSync(path.join(PROJ, BOOKS, 'refs', rid + '.json'))) { writeJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { ...r, id: rid }); n++; }
       const papers = Object.fromEntries(Object.entries(body.papers || {}).filter(([rid]) => ID_RE.test(rid) && !fs.existsSync(path.join(paperDir(BOOKS, rid), 'paper.json'))));
+      if (body.clips) restoreClips(BOOKS, body.clips);
       return sendJSON(res, { added: n, found: restorePapers(BOOKS, papers, [], null) });
     }
     if (m === 'GET' && p.length === 3 && p[2] === 'cards') {
@@ -1187,10 +1238,17 @@ async function handle(req, res) {
     const mode = MODES[body.mode] ? body.mode : 'text';
     const model = MODELS.has(body.model) ? body.model : '';
     if (!prompt.trim()) return err(res, 400, '沒有內容');
+    // 截取的圖表：存成工作資料夾裡的 clip.png，讓 Claude 用 Read 讀圖
+    let files = [];
+    if (mode === 'read' && typeof body.image === 'string') {
+      const b64 = body.image.replace(/^data:image\/png;base64,/, ''), buf = Buffer.from(b64, 'base64');
+      if (buf.slice(1, 4).toString('latin1') !== 'PNG') return err(res, 400, '圖片格式錯誤');
+      files = [{ name: 'clip.png', data: buf }];
+    }
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
     let gone = false;
     res.on('close', () => { if (!res.writableEnded) gone = true; });
-    await runClaude(prompt, mode, model, ev => { if (!gone) res.write(JSON.stringify(ev) + '\n'); }, () => gone);
+    await runClaude(prompt, mode, model, ev => { if (!gone) res.write(JSON.stringify(ev) + '\n'); }, () => gone, true, files);
     return res.end();
   }
   return err(res, 404, '找不到');
