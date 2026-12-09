@@ -1,6 +1,6 @@
-// Paper Javis 桌面版（Electron）
+// Javis Studio 桌面版（Electron）
 // 視窗載入本機伺服器提供的網頁；伺服器在 app 內部執行，只聽 127.0.0.1。
-// 資料存在使用者資料夾：macOS 是 ~/Library/Application Support/Paper Javis/data
+// 資料存在使用者資料夾：macOS 是 ~/Library/Application Support/Javis Studio/data
 // 需要 AI 時呼叫電腦上已登入的 Claude Code（claude -p），不需要 API key。
 'use strict';
 const path = require('path');
@@ -14,6 +14,16 @@ const electron = IS_ELECTRON ? require('electron') : null;
 const app = electron && electron.app;
 
 const WEB = path.join(__dirname, 'web');
+// 從 Javis Studio 改名為 Javis Studio：第一次打開新版時，把舊資料夾的資料和設定複製過來（舊的保留不動）
+if (app && !process.env.PJ_DATA) {
+  try {
+    const ud = app.getPath('userData'), old = path.join(path.dirname(ud), 'Javis Studio');
+    if (old !== ud && !fs.existsSync(path.join(ud, 'data')) && fs.existsSync(path.join(old, 'data'))) {
+      fs.mkdirSync(ud, { recursive: true });
+      for (const n of ['data', 'config.json', 'Local Storage']) { const src = path.join(old, n); if (fs.existsSync(src)) fs.cpSync(src, path.join(ud, n), { recursive: true }); }
+    }
+  } catch (_) { /* 搬不過來就當新安裝 */ }
+}
 const DATA = process.env.PJ_DATA || (app ? path.join(app.getPath('userData'), 'data') : path.join(__dirname, 'data'));
 const PROJ = path.join(DATA, 'projects');
 // 這台電腦的設定（備份位置等），不放在資料夾裡
@@ -217,7 +227,7 @@ const bk = () => {
 };
 function suggestBackupDir() {
   const home = os.homedir(), isDir = d => { try { return !!d && fs.statSync(d).isDirectory(); } catch (_) { return false; } };
-  const name = 'Paper Javis 備份';
+  const name = 'Javis Studio 備份';
   // Mac：iCloud 雲碟；Windows：iCloud for Windows → OneDrive → 文件
   const icloud = process.platform === 'win32' ? path.join(home, 'iCloudDrive') : path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
   if (isDir(icloud)) return { dir: path.join(icloud, name), kind: 'icloud' };
@@ -509,7 +519,7 @@ async function savePdf(pid, rid, buf, source) {
 }
 
 // 把各種寫法（arXiv 編號、DOI、論文網頁、PDF 網址）變成可以下載的 PDF
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 PaperJavis/1.2';
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 JavisStudio/1.8';
 async function httpGet(url, accept) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 60000);
   try {
@@ -1292,7 +1302,7 @@ function buildMenu() {
   const { Menu } = electron;
   const isMac = process.platform === 'darwin';
   const tpl = [
-    ...(isMac ? [{ label: 'Paper Javis', submenu: [{ role: 'about', label: '關於 Paper Javis' }, { type: 'separator' }, { role: 'hide', label: '隱藏 Paper Javis' }, { role: 'hideOthers', label: '隱藏其他' }, { type: 'separator' }, { role: 'quit', label: '結束 Paper Javis' }] }] : []),
+    ...(isMac ? [{ label: 'Javis Studio', submenu: [{ role: 'about', label: '關於 Javis Studio' }, { type: 'separator' }, { role: 'hide', label: '隱藏 Javis Studio' }, { role: 'hideOthers', label: '隱藏其他' }, { type: 'separator' }, { role: 'quit', label: '結束 Javis Studio' }] }] : []),
     { label: '編輯', submenu: [{ role: 'undo', label: '還原' }, { role: 'redo', label: '重做' }, { type: 'separator' }, { role: 'cut', label: '剪下' }, { role: 'copy', label: '拷貝' }, { role: 'paste', label: '貼上' }, { role: 'selectAll', label: '全選' }] },
     { label: '顯示', submenu: [{ role: 'reload', label: '重新載入' }, { role: 'resetZoom', label: '實際大小' }, { role: 'zoomIn', label: '放大' }, { role: 'zoomOut', label: '縮小' }, { type: 'separator' }, { role: 'togglefullscreen', label: '全螢幕' }, { role: 'toggleDevTools', label: '開發者工具' }] },
     { label: '資料', submenu: [{ label: process.platform === 'darwin' ? '在 Finder 中顯示資料夾' : '打開資料夾', click: () => { fs.mkdirSync(DATA, { recursive: true }); electron.shell.openPath(DATA); } }] },
@@ -1304,7 +1314,7 @@ function buildMenu() {
 function createWindow(port) {
   const { BrowserWindow, shell } = electron;
   const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 900, minHeight: 600, title: 'Paper Javis', backgroundColor: '#f4f1ec', show: false,
+    width: 1440, height: 900, minWidth: 900, minHeight: 600, title: 'Javis Studio', backgroundColor: '#f4f1ec', show: false,
     ...(process.platform === 'darwin' ? {} : { icon: path.join(__dirname, 'icon.png') }),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
@@ -1340,7 +1350,7 @@ if (IS_ELECTRON) {
   // 不經 Electron 直接用 node 執行（測試用）：node main.cjs [port]
   if (process.env.PJ_BK_TEST) setTimeout(backupIfDue, 500);
   setTimeout(resumeTranslations, 1000);
-  startServer(Number(process.argv[2]) || 8765).then(p => console.log('Paper Javis 伺服器：http://127.0.0.1:' + p + '\n資料：' + DATA));
+  startServer(Number(process.argv[2]) || 8765).then(p => console.log('Javis Studio 伺服器：http://127.0.0.1:' + p + '\n資料：' + DATA));
 }
 
 module.exports = { startServer };

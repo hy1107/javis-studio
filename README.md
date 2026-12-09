@@ -1,10 +1,13 @@
-# Paper Javis
+# Javis Studio
 
 用泡泡搭建論文架構的桌面工具：每個論文專案分成章節頁籤，每個頁籤是一張泡泡流程圖（資料來源、元件／模組、模型、產出、決策點）。每個泡泡和連線都可以寫下「為什麼這樣做」的理由，並掛上文獻；最後一鍵匯出結構化 JSON，以及給 LLM 的英文寫作指令。
+
+除了寫論文，也有**書櫃**（電子書閱讀、章節重點、概念卡、自我測驗）和**教學**（各校課程、學期、每週進度與投影片）。
 
 有 **Mac 版**（Apple 晶片：M1、M2、M3、M4、M5）和 **Windows 版**（Windows 10／11，64 位元）。
 
 - [畫面上的按鈕](#畫面上的按鈕)
+- [教學](#教學課程學期與每週進度)
 - [下載](#下載)
 - [Mac 安裝步驟](#mac-安裝步驟)
 - [Windows 安裝步驟](#windows-安裝步驟)
@@ -28,7 +31,7 @@
 | 🏠 房子圖示 | 回到主頁（所有專案） |
 | 專案名稱 ✎ | 編輯這個專案的資訊：名稱、研究主題、目標期刊、論文語言、引用格式 |
 | 頁籤（雙擊） | 直接改頁籤名稱；打「3.2 方法」會把 3.2 放進章節 |
-| ⚙ 設定 | Paper Javis 本身的設定：自動備份、Claude Code、使用的模型、資料位置 |
+| ⚙ 設定 | Javis Studio 本身的設定：自動備份、Claude Code、使用的模型、資料位置 |
 | 論文（專案裡頁籤列最左邊） | 加入論文 PDF、看翻譯進度、打開閱讀器 |
 | 投稿（論文旁邊） | 推薦 SSCI／SCIE 期刊、設定目標期刊、找該期刊的相關文章 |
 | 書櫃（主頁） | 管理 PDF 電子書：閱讀、章節翻譯、章節重點、自我測驗、概念卡複習 |
@@ -46,8 +49,8 @@
 
 | 電腦 | 下載這個檔案 |
 | --- | --- |
-| Mac（Apple 晶片） | `Paper-Javis-mac.zip` |
-| Windows 10／11 | `Paper-Javis-windows.zip` |
+| Mac（Apple 晶片） | `Javis-Studio-mac.zip` |
+| Windows 10／11 | `Javis-Studio-windows.zip` |
 
 > 不確定 Mac 是不是 Apple 晶片：左上角  →「關於這台 Mac」，「晶片」寫 Apple M1／M2／M3／M4／M5 就是。寫 Intel 的話這個版本不能用。
 
@@ -55,47 +58,47 @@
 
 ## Mac 安裝步驟
 
-1. **解壓縮**：在「下載項目」資料夾雙擊 `Paper-Javis-mac.zip`，會出現 `Paper Javis.app` 和 `安裝說明.txt`。
-2. **移到應用程式**：把 `Paper Javis.app` 拖到 Finder 左邊的「應用程式」。
-   - 如果已經裝過舊版，先**完全結束**舊版：按 `⌥⌘Esc`，清單裡有 Paper Javis 就選它按「強制結束」，再拖進去選「取代」。專案資料存在別的地方，不會被覆蓋。
+1. **解壓縮**：在「下載項目」資料夾雙擊 `Javis-Studio-mac.zip`，會出現 `Javis Studio.app` 和 `安裝說明.txt`。
+2. **移到應用程式**：把 `Javis Studio.app` 拖到 Finder 左邊的「應用程式」。
+   - 如果已經裝過舊版，先**完全結束**舊版：按 `⌥⌘Esc`，清單裡有 Javis Studio 就選它按「強制結束」，再拖進去選「取代」。專案資料存在別的地方，不會被覆蓋。
    - 打開時如果出現「無法開啟應用程式」，打開「終端機」執行下面第 3 步的 `xattr` 指令，再打開一次。
-3. **第一次打開**：在「應用程式」雙擊 Paper Javis。因為這個 app 沒有經過 Apple 公證，第一次會出現「無法打開」或「無法驗證開發者」：
+3. **第一次打開**：在「應用程式」雙擊 Javis Studio。因為這個 app 沒有經過 Apple 公證，第一次會出現「無法打開」或「無法驗證開發者」：
    1. 按「完成」關掉提示。
    2. 打開「系統設定」→「隱私權與安全性」，往下捲到「安全性」。
-   3. 會看到「已阻擋 Paper Javis」，按旁邊的「**仍要打開**」，輸入電腦密碼。
+   3. 會看到「已阻擋 Javis Studio」，按旁邊的「**仍要打開**」，輸入電腦密碼。
    4. 再按一次「打開」。之後就能正常雙擊打開。
 
    也可以改用終端機（一行）：
 
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/Paper Javis.app"
+   xattr -dr com.apple.quarantine "/Applications/Javis Studio.app"
    ```
 
 4. **放到 Dock**：打開後在 Dock 的圖示上按右鍵 →「選項」→「保留在 Dock 中」。
 5. **AI 功能**：照下面的[安裝 Claude Code](#安裝-claude-codeai-功能需要)做一次。
 
-資料存放位置：`~/Library/Application Support/Paper Javis/data`
+資料存放位置：`~/Library/Application Support/Javis Studio/data`
 （選單「資料 → 在 Finder 中顯示資料夾」可以直接打開。）
 
 ---
 
 ## Windows 安裝步驟
 
-1. **解壓縮**：在 `Paper-Javis-windows.zip` 上按右鍵 →「**解壓縮全部**」→「解壓縮」。
+1. **解壓縮**：在 `Javis-Studio-windows.zip` 上按右鍵 →「**解壓縮全部**」→「解壓縮」。
    - 一定要先解壓縮，不能直接在 zip 裡面雙擊執行。
-2. **放到固定的位置**：把解壓縮出來的 `Paper Javis` 資料夾整個搬到不會被清掉的地方。建議：
+2. **放到固定的位置**：把解壓縮出來的 `Javis Studio` 資料夾整個搬到不會被清掉的地方。建議：
    1. 按 `Win + R`，輸入 `%LOCALAPPDATA%\Programs` 按 Enter（資料夾不存在的話先建一個 `Programs`）。
-   2. 把 `Paper Javis` 資料夾整個移進去。
-   - 如果已經裝過舊版，先關掉 Paper Javis，再把整個舊資料夾換掉。專案資料存在別的地方，不會被覆蓋。
-3. **建立捷徑**：打開 `Paper Javis` 資料夾，在 `Paper Javis.exe` 上按右鍵 →「顯示其他選項」→「傳送到」→「桌面 (建立捷徑)」。
+   2. 把 `Javis Studio` 資料夾整個移進去。
+   - 如果已經裝過舊版，先關掉 Javis Studio，再把整個舊資料夾換掉。專案資料存在別的地方，不會被覆蓋。
+3. **建立捷徑**：打開 `Javis Studio` 資料夾，在 `Javis Studio.exe` 上按右鍵 →「顯示其他選項」→「傳送到」→「桌面 (建立捷徑)」。
    想放開始功能表的話：右鍵 →「釘選到開始畫面」。
 4. **第一次打開**：雙擊桌面捷徑。因為這個程式沒有數位簽章，會出現藍色的「Windows 已保護您的電腦」：
    1. 按「**其他資訊**」。
    2. 按「**仍要執行**」。之後就不會再問。
-5. 如果防火牆問要不要允許 Paper Javis 存取網路，可以按「取消」。Paper Javis 只在自己電腦內部（127.0.0.1）通訊，不需要對外開放。
+5. 如果防火牆問要不要允許 Javis Studio 存取網路，可以按「取消」。Javis Studio 只在自己電腦內部（127.0.0.1）通訊，不需要對外開放。
 6. **AI 功能**：照下面的[安裝 Claude Code](#安裝-claude-codeai-功能需要)做一次。
 
-資料存放位置：`%APPDATA%\Paper Javis\data`
+資料存放位置：`%APPDATA%\Javis Studio\data`
 （選單「資料 → 打開資料夾」可以直接打開。）
 
 ---
@@ -122,7 +125,7 @@ irm https://claude.ai/install.ps1 | iex
 
 1. **關掉再重新打開**終端機／PowerShell，輸入 `claude --version`，有出現版本號就是裝好了。
 2. 輸入 `claude` 按 Enter，照畫面指示在瀏覽器登入你的 Claude 帳號。登入一次就好，之後可以關掉終端機。
-3. 回到 Paper Javis，右上角齒輪「設定」→ Claude Code 顯示「已找到」。如果顯示「沒有找到」，按「重新偵測」，或把 Paper Javis 整個關掉再打開。
+3. 回到 Javis Studio，右上角齒輪「設定」→ Claude Code 顯示「已找到」。如果顯示「沒有找到」，按「重新偵測」，或把 Javis Studio 整個關掉再打開。
 
 詳細說明與疑難排解：<https://code.claude.com/docs/en/setup>
 
@@ -130,7 +133,7 @@ irm https://claude.ai/install.ps1 | iex
 
 ## 讀論文（PDF 翻譯閱讀器）
 
-每個專案的文獻庫都可以附上論文 PDF，Paper Javis 會在背景用你的 Claude Code 逐頁翻成繁體中文。
+每個專案的文獻庫都可以附上論文 PDF，Javis Studio 會在背景用你的 Claude Code 逐頁翻成繁體中文。
 
 **加入論文**有兩個地方：
 
@@ -190,7 +193,7 @@ irm https://claude.ai/install.ps1 | iex
 
 **主頁的「全部論文」**：列出所有專案（含「未分專案」）的論文，每篇有第一頁縮圖、所屬專案標籤、閱讀狀態和翻譯進度。可以搜尋，也可以依專案、閱讀狀態篩選，依最近打開、最近加入或標題排序。點論文直接打開閱讀器，返回時回到主頁；點專案標籤會進到那個專案的論文頁。
 
-> **翻譯與額度**：每一頁會請 Claude Code 讀一次（一篇 20 頁大約跑 20 次），用的是你 Claude 訂閱的額度。額度用完時翻譯會自動暫停，之後按「再試一次」就會接著翻。翻譯用的模型跟「設定」裡選的一樣，Sonnet 比較快也比較省。關掉 Paper Javis 時沒翻完的論文，下次打開會接著翻。
+> **翻譯與額度**：每一頁會請 Claude Code 讀一次（一篇 20 頁大約跑 20 次），用的是你 Claude 訂閱的額度。額度用完時翻譯會自動暫停，之後按「再試一次」就會接著翻。翻譯用的模型跟「設定」裡選的一樣，Sonnet 比較快也比較省。關掉 Javis Studio 時沒翻完的論文，下次打開會接著翻。
 
 ## 論文分類與一鍵整合
 
@@ -258,6 +261,17 @@ irm https://claude.ai/install.ps1 | iex
 - 書的 PDF 通常 10–50 MB。不想佔雲端空間的話，在「設定 → 自動備份」取消「備份書櫃裡的書（PDF 檔）」，就只備份筆記、章節重點、測驗、概念卡和學習紀錄。
 - 換電腦時匯入「書櫃」的備份檔，書會加回書櫃。沒有備份 PDF 的書會顯示「這台電腦上沒有這本書的 PDF」，點一下重新選擇原本的 PDF 檔，筆記和概念卡都還在。
 
+## 教學：課程、學期與每週進度
+
+主頁左上角切換「研究｜教學」。教學區記錄你在各校開的課，資料只存在這台電腦（會跟著自動備份到備份資料夾的「教學」）。
+
+- **學期**：「新增學期」填名稱（例如 115-1）、第一週的日期、週數（預設 17）。停課週（國定假日、校慶）在「學期設定」標記，可以選擇後面的週次一起往後延。
+- **課程**：填學校（每間學校一個顏色）、系所、課名、課號、星期幾與時間（例如 10:10–12:00）、教室、修課人數、課程大綱。
+  - **每週固定**：自動產生 17 週的表格，每週填主題、Google 投影片連結（可以放好幾份）、教材、作業、備註、準備狀態。
+  - **不定期**（臨時支援的課）：一次一次加上課日期。
+- **主頁**：本週要上的課、接下來兩週還沒準備的課、課表（同時段撞課會標紅並排顯示）、以前學期的課可以搜尋，也能「複製到新學期」。
+- **匯出**：單門課可以匯出 Markdown／CSV；「匯出行事曆」產生 .ics，匯入 Google 日曆或 Apple 行事曆。
+
 ## 寫作 Skill
 
 Skill 是所有專案共用的，有兩個地方可以管理：
@@ -265,8 +279,8 @@ Skill 是所有專案共用的，有兩個地方可以管理：
 - **主頁的「寫作 Skill」區塊**：列出所有 Skill、字數、更新時間和用在哪些專案，可以新增、上傳、編輯、刪除。
 - **專案裡「匯出」→「寫作指令」**：選 Skill 的地方旁邊就有「管理 Skill…」。
 
-- **上傳**：`.md`，或整個 `.skill`／`.zip` 壓縮檔。Paper Javis 會讀出 SKILL.md，以及裡面的其他 .md（例如 references）。
-- **新增、編輯**：也可以直接在 Paper Javis 裡寫你的寫作規則。
+- **上傳**：`.md`，或整個 `.skill`／`.zip` 壓縮檔。Javis Studio 會讀出 SKILL.md，以及裡面的其他 .md（例如 references）。
+- **新增、編輯**：也可以直接在 Javis Studio 裡寫你的寫作規則。
 
 匯出「寫作指令」時選一個 Skill，或在「專案資訊」（點專案名稱）設定這個專案預設用哪個 Skill，它的內容就會附在指令裡，讓 LLM 照你的風格寫。Skill 開頭的 `---` 區塊會自動拿掉。關於「不可編造事實、缺資料要留 [TODO]、只引用列出的文獻」這些規則，仍以指令本身為準。
 
@@ -287,7 +301,7 @@ Skill 是所有專案共用的，有兩個地方可以管理：
 
 ## 備份
 
-Paper Javis 的專案資料存在你自己的電腦上（位置見上面的安裝步驟），不會上傳到 GitHub。電腦壞掉、遺失或重灌時，沒有備份的專案就找不回來，所以請至少開啟「自動備份」。
+Javis Studio 的專案資料存在你自己的電腦上（位置見上面的安裝步驟），不會上傳到 GitHub。電腦壞掉、遺失或重灌時，沒有備份的專案就找不回來，所以請至少開啟「自動備份」。
 
 ### 1. 自動備份（一定要開）
 
@@ -297,17 +311,17 @@ Paper Javis 的專案資料存在你自己的電腦上（位置見上面的安�
 
 | 電腦 | 預設位置 |
 | --- | --- |
-| Mac，有開 iCloud 雲碟 | iCloud 雲碟 / `Paper Javis 備份` |
-| Windows，有裝 iCloud for Windows | iCloudDrive / `Paper Javis 備份` |
-| Windows，有 OneDrive | OneDrive / `Paper Javis 備份` |
-| 都沒有 | 文件 / `Paper Javis 備份`（只在本機，建議改到雲端或外接硬碟） |
+| Mac，有開 iCloud 雲碟 | iCloud 雲碟 / `Javis Studio 備份` |
+| Windows，有裝 iCloud for Windows | iCloudDrive / `Javis Studio 備份` |
+| Windows，有 OneDrive | OneDrive / `Javis Studio 備份` |
+| 都沒有 | 文件 / `Javis Studio 備份`（只在本機，建議改到雲端或外接硬碟） |
 
 也可以按「選別的資料夾」改放到外接硬碟或其他雲端資料夾。
 
 **資料夾結構**：每個專案有自己的資料夾，用專案名稱命名：
 
 ```
-Paper Javis 備份/
+Javis Studio 備份/
 ├─ LLM 增強序列推薦/
 │   ├─ LLM 增強序列推薦 2026-12-08 1810.json   ← 專案、劃線、筆記、問答（每天有改才多一份）
 │   ├─ LLM 增強序列推薦 2026-12-09 0920.json
@@ -319,13 +333,13 @@ Paper Javis 備份/
 
 論文 PDF 每篇約 1～5 MB。100 篇大約 200～500 MB，iCloud 免費的 5 GB 放得下，但要留意其他東西佔用的空間。
 
-還原專案時，Paper Javis 會自動到備份資料夾的「論文」裡把 PDF 和譯文找回來。如果某篇顯示「PDF 不在這台電腦上」，按「從備份資料夾找回」即可。
+還原專案時，Javis Studio 會自動到備份資料夾的「論文」裡把 PDF 和譯文找回來。如果某篇顯示「PDF 不在這台電腦上」，按「從備份資料夾找回」即可。
 
 **怎麼運作**：
 
-- 每天第一次打開 Paper Javis 時檢查一次；一直開著的話每小時檢查一次。
+- 每天第一次打開 Javis Studio 時檢查一次；一直開著的話每小時檢查一次。
 - **有改過的專案才會多存一份**，沒動過的不會重複存。
-- 每個專案保留最近 30 份，更舊的自動刪掉。只會刪 Paper Javis 自己產生的備份檔，資料夾裡其他檔案不會動。
+- 每個專案保留最近 30 份，更舊的自動刪掉。只會刪 Javis Studio 自己產生的備份檔，資料夾裡其他檔案不會動。
 - 專案改名時，備份資料夾也會跟著改名。
 - 刪除專案時，它的備份不會被刪。
 - 新建的專案會在下一次檢查時先備份一份。
@@ -334,8 +348,8 @@ Paper Javis 備份/
 
 **確認備份有上傳到雲端**：
 
-- Mac：Finder 左邊點「iCloud 雲碟」→「Paper Javis 備份」，檔案旁邊沒有雲朵或轉圈圖示就是已上傳。
-- iCloud 空間：「系統設定 → 你的名字 → iCloud」可以看到用了多少。免費 5 GB，Paper Javis 的備份很小（每份通常幾十 KB 到幾 MB）。
+- Mac：Finder 左邊點「iCloud 雲碟」→「Javis Studio 備份」，檔案旁邊沒有雲朵或轉圈圖示就是已上傳。
+- iCloud 空間：「系統設定 → 你的名字 → iCloud」可以看到用了多少。免費 5 GB，Javis Studio 的備份很小（每份通常幾十 KB 到幾 MB）。
 
 ### 2. 還原
 
@@ -343,7 +357,7 @@ Paper Javis 備份/
 | --- | --- |
 | 改壞了，想回到之前某一天 | 主頁專案卡片「⋯ → **歷史版本**」，選一份 →「還原成新專案」。會加成一個新專案，不會覆蓋現在的內容。 |
 | 不小心刪掉專案 | 主頁最下方「**最近刪除**」→「救回」（保留 30 天）。 |
-| 換電腦、重灌、電腦壞掉 | 在新電腦裝好 Paper Javis，在主頁按右上角「**匯入專案**」，選備份資料夾裡任何一個 `.json` 檔。Mac 和 Windows 的備份檔可以互相匯入。 |
+| 換電腦、重灌、電腦壞掉 | 在新電腦裝好 Javis Studio，在主頁按右上角「**匯入專案**」，選備份資料夾裡任何一個 `.json` 檔。Mac 和 Windows 的備份檔可以互相匯入。 |
 
 ### 3. 再多一層保險（建議）
 
@@ -351,32 +365,34 @@ Paper Javis 備份/
 
 - **Mac**：用外接硬碟開「時光機（Time Machine）」：「系統設定 → 一般 → 時光機」→ 加入備份磁碟。
 - **Windows**：用外接硬碟開「檔案歷程記錄」：「控制台 → 系統及安全性 → 檔案歷程記錄」→ 開啟。
-  也可以把 `%APPDATA%\Paper Javis\data` 加入要備份的資料夾。
+  也可以把 `%APPDATA%\Javis Studio\data` 加入要備份的資料夾。
 
 ### 4. 手動帶走單一專案
 
-在專案裡點左上角的**專案名稱**（旁邊有鉛筆圖示）→「下載專案檔」，會得到一個 `.json`。在另一台 Paper Javis 的主頁按「匯入專案」選它即可。適合寄給自己或交給別人看。
+在專案裡點左上角的**專案名稱**（旁邊有鉛筆圖示）→「下載專案檔」，會得到一個 `.json`。在另一台 Javis Studio 的主頁按「匯入專案」選它即可。適合寄給自己或交給別人看。
 
 ---
 
 ## 更新到新版
 
+> **從 Paper Javis 更新到 Javis Studio（1.8.0）**：app 改名了。第一次打開 Javis Studio 時，會自動把舊版 Paper Javis 的專案、書櫃、設定複製過來，舊資料原封不動留著。確認都在之後，就可以把舊的 Paper Javis.app（或 Windows 的 Paper Javis 資料夾）刪掉。自動備份會繼續存到你原本設定的備份資料夾。
+
 1. 到 **Releases** 下載新版的 zip。
-2. 關掉 Paper Javis。
-3. Mac：把新的 `Paper Javis.app` 拖到「應用程式」選「取代」。
-   Windows：把新的 `Paper Javis` 資料夾換掉舊的（桌面捷徑如果失效，重新建立一次）。
-4. 打開 Paper Javis，所有專案和設定都還在。
+2. 關掉 Javis Studio。
+3. Mac：把新的 `Javis Studio.app` 拖到「應用程式」選「取代」。
+   Windows：把新的 `Javis Studio` 資料夾換掉舊的（桌面捷徑如果失效，重新建立一次）。
+4. 打開 Javis Studio，所有專案和設定都還在。
 
 ---
 
 ## 解除安裝
 
 1. **先確認備份**：「設定 → 自動備份 → 立即備份」，或把資料資料夾複製出來。
-2. Mac：把「應用程式」裡的 Paper Javis 丟到垃圾桶。
-   Windows：刪掉 `Paper Javis` 資料夾和桌面捷徑。
+2. Mac：把「應用程式」裡的 Javis Studio 丟到垃圾桶。
+   Windows：刪掉 `Javis Studio` 資料夾和桌面捷徑。
 3. 要連資料一起刪的話，再刪掉資料資料夾：
-   - Mac：`~/Library/Application Support/Paper Javis`
-   - Windows：`%APPDATA%\Paper Javis`
+   - Mac：`~/Library/Application Support/Javis Studio`
+   - Windows：`%APPDATA%\Javis Studio`
 
 ---
 
@@ -394,9 +410,9 @@ build/icon.icns   Mac 圖示；build/icon.ico Windows 圖示
 ```bash
 npm install                          # 執行時需要的 pdf-lib
 npm i -D @electron/packager resedit pe-library
-node build/pack.cjs darwin arm64     # → out/Paper Javis-darwin-arm64/Paper Javis.app
-node build/pack.cjs win32 x64        # → out/Paper Javis-win32-x64/
-node build/seticon.cjs "out/Paper Javis-win32-x64/Paper Javis.exe"
+node build/pack.cjs darwin arm64     # → out/Javis Studio-darwin-arm64/Javis Studio.app
+node build/pack.cjs win32 x64        # → out/Javis Studio-win32-x64/
+node build/seticon.cjs "out/Javis Studio-win32-x64/Javis Studio.exe"
 ```
 
 不經 Electron 直接測試：`PJ_DATA=/tmp/pj node main.cjs 8765`，再打開 <http://127.0.0.1:8765/>。

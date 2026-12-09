@@ -1,4 +1,4 @@
-// 用法：npm i -D resedit pe-library 之後 node build/seticon.cjs "out/Paper Javis-win32-x64/Paper Javis.exe"
+// 用法：npm i -D resedit pe-library 之後 node build/seticon.cjs "out/Javis Studio-win32-x64/Javis Studio.exe"
 const fs = require('fs'); const ResEdit = require('resedit'); const PE = require('pe-library');
 const exePath = process.argv[2];
 const exe = PE.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
@@ -10,7 +10,7 @@ ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, gid, lang, 
 const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
 if (vi) {
   const l = { lang: 1033, codepage: 1200 };
-  vi.setStringValues(l, { ProductName: 'Paper Javis', FileDescription: 'Paper Javis', CompanyName: 'Paper Javis', OriginalFilename: 'Paper Javis.exe', InternalName: 'Paper Javis', LegalCopyright: 'Paper Javis' });
+  vi.setStringValues(l, { ProductName: 'Javis Studio', FileDescription: 'Javis Studio', CompanyName: 'Javis Studio', OriginalFilename: 'Javis Studio.exe', InternalName: 'Javis Studio', LegalCopyright: 'Javis Studio' });
   vi.setFileVersion(1, 7, 1, 0, 1033); vi.setProductVersion(1, 7, 1, 0, 1033);
   vi.outputToResourceEntries(res.entries);
 }
