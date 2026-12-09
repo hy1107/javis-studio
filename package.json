@@ -1,7 +1,7 @@
 {
   "name": "javis-studio",
   "productName": "Javis Studio",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "研究、閱讀與教學的工作室",
   "main": "main.cjs",
   "author": "Javis Studio",
