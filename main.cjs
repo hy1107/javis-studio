@@ -280,7 +280,7 @@ function projectData(pid) {
   const clips = listDir(path.join(d, 'clips'));
   if (Object.keys(clips).length) out.clips = clips;
   const ms = readJSON(path.join(d, 'manuscripts', 'ms.json'));
-  if (ms && ((ms.docs || []).length || (ms.versions || []).length)) out.ms = ms;
+  if (ms && ((ms.docs || []).length || (ms.versions || []).length || (ms.slides || []).length)) out.ms = ms;
   return out;
 }
 // 內容指紋：只看專案內容，不看 updatedAt 這類時間欄位
@@ -355,13 +355,24 @@ function makeBackup(opts = {}) {
     try { const r = backupProject(m.id, !!opts.force); if (r && r.skipped) out.skipped++; else if (r) out.made.push(r); }
     catch (e) { firstErr = firstErr || e; }
   }
-  if (!opts.only) { try { backupTeaching(b); } catch (e) { firstErr = firstErr || e; } }
+  if (!opts.only) { try { backupTeaching(b); } catch (e) { firstErr = firstErr || e; } try { backupIdeas(b); } catch (e) { firstErr = firstErr || e; } }
   b.last = Date.now(); b.lastError = firstErr ? String(firstErr.message || firstErr).slice(0, 300) : ''; saveConf();
   if (firstErr && !out.made.length) throw firstErr;
   return out;
 }
 // 教學（學期、課程、每週安排）：備份資料夾/教學/教學 日期.json，有改才多存一份
 const TEACH = () => path.join(DATA, 'teaching.json');
+const IDEAS = () => path.join(DATA, 'ideas.json');
+function backupIdeas(b) {
+  const t = readJSON(IDEAS()); if (!t || !(t.ideas || []).length) return;
+  const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
+  if (b.ideaHash === hash) return;
+  const dir = path.join(b.dir, '點子'); fs.mkdirSync(dir, { recursive: true });
+  writeJSON(path.join(dir, `點子 ${stampNow()}.json`), { kind: 'javis-ideas', exportedAt: new Date().toISOString(), ideas: t });
+  b.ideaHash = hash;
+  const old = fs.readdirSync(dir).filter(f => /^點子 .+\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t);
+  old.slice(b.keep || 30).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
+}
 function backupTeaching(b) {
   const t = readJSON(TEACH()); if (!t) return;
   const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
@@ -1189,7 +1200,7 @@ async function handle(req, res) {
     if (p.length === 4 && m === 'PUT') {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
       if (!body || !Array.isArray(body.versions)) return err(res, 400, '格式錯誤');
-      writeJSON(MF, { docs: body.docs || [], versions: body.versions, meetings: body.meetings || [], todos: body.todos || [], updatedAt: Date.now() });
+      writeJSON(MF, { docs: body.docs || [], versions: body.versions, meetings: body.meetings || [], todos: body.todos || [], slides: Array.isArray(body.slides) ? body.slides : [], updatedAt: Date.now() });
       return sendJSON(res, { ok: true });
     }
     const vid = p[5] || '';
@@ -1279,6 +1290,27 @@ async function handle(req, res) {
     }
   }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
+  if (p[1] === 'ideas' && p.length === 2) {
+    if (m === 'GET') return sendJSON(res, readJSON(IDEAS()) || { ideas: [] });
+    if (m === 'PUT') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      if (!body || !Array.isArray(body.ideas)) return err(res, 400, '格式錯誤');
+      writeJSON(IDEAS(), { ideas: body.ideas, updatedAt: Date.now() });
+      return sendJSON(res, { ok: true });
+    }
+  }
+  // 各專案稿件裡有預計完成日的待改事項（主頁週行程用）
+  if (p[1] === 'ms-due' && m === 'GET') {
+    const out = [];
+    let ps = []; try { ps = fs.readdirSync(PROJ); } catch (_) { /* 沒有專案 */ }
+    for (const pid of ps) {
+      if (!ID_RE.test(pid)) continue;
+      const ms = readJSON(path.join(PROJ, pid, 'manuscripts', 'ms.json')); if (!ms) continue;
+      const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {};
+      for (const t of ms.todos || []) if (t && t.due && (t.st === 'todo' || t.st === 'doing')) out.push({ pid, project: meta.name || '', doc: ((ms.docs || []).find(d => d.id === t.doc) || {}).title || '', id: t.id, text: t.text, sec: t.sec || '', due: t.due, st: t.st });
+    }
+    return sendJSON(res, out);
+  }
   if (p[1] === 'teaching' && p.length === 2) {
     if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [], events: [] });
     if (m === 'PUT') {
