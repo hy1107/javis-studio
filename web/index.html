@@ -148,7 +148,10 @@ mark.hl.hlz{background:none!important;padding:0;border-bottom:3px solid #e2c76a}
 .tofl2{display:grid;gap:6px;margin-bottom:6px}.tofr2{display:grid;grid-template-columns:170px 130px minmax(0,1fr) 32px;gap:8px;align-items:center}.tofr2 input{margin:0}
 .tev .tevk{font-size:11px;padding:1px 7px;border-radius:999px;background:#ece5da;color:#6b6155;font-weight:600}.tmode{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--ln);color:var(--mute)}.tmode.on{color:#4F7A8C;border-color:#4F7A8C66}
 .tgb.ev{border-style:dashed}
-.twcs{display:flex;flex-wrap:wrap;gap:6px 14px;margin:-4px 0 14px;font-size:13px;color:var(--mute)}.twc{display:inline-flex;align-items:center;gap:6px}.twc .sdot{margin:0}
+.tw{max-width:1240px}.tlay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}@media(max-width:1000px){.tlay{grid-template-columns:1fr}}
+.tside{position:sticky;top:12px}.tcl{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:9px 11px;margin-bottom:6px;min-height:0;font-weight:400}.tcl .sdot{margin-top:6px}.tclb{display:grid;gap:2px;min-width:0;flex:1}.tclb b{font-size:14px}.tclb .hint{font-size:12px}.tclb .pr{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute)}.tclb .bar{flex:1}
+.tevd{display:grid;text-align:center;font-size:12px;min-width:38px;color:var(--mute)}.tevd b{font-size:14px;color:var(--ink)}.ticon{min-width:36px;padding:6px 8px}
+.twcs{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 0 8px;font-size:13px;color:var(--mute)}.twc{display:inline-flex;align-items:center;gap:6px}.twc .sdot{margin:0}
 .tssl{display:grid;gap:6px;margin-bottom:6px}.tssr{display:grid;grid-template-columns:14px 160px 180px;align-items:center;gap:8px;margin:0;font-weight:400}.tssr input{margin:0}
 .tprev{max-height:46vh;overflow:auto;border:1px solid var(--ln);border-radius:10px;margin:4px 0 12px}.tprev .ttab{font-size:12px}.tprev .ttab th{position:sticky;top:0;background:var(--p1)}
 .tses{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}.tses:hover{border-color:var(--ln2)}.tses.off{opacity:.6}
@@ -2821,7 +2824,7 @@ const TV={term:null,mon:null,course:null,q:'',scroll:null};
 const TCOL=['#B07A5C','#4F7A8C','#6B8E5A','#8C6A9E','#C2913A','#5A7DB0','#A0605F','#5E8C84'];
 const DOW=['一','二','三','四','五','六','日'];
 const TSS={todo:'未準備',ready:'已準備',done:'已上課'};
-const TTY={'':'上課',mid:'期中考',final:'期末考',other:'其他'};
+const TTY={'':'上課',off:'停課',mid:'期中考',final:'期末考',other:'其他'};
 const pdt=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return new Date(y||1970,(m||1)-1,d||1)};
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const termMon=t=>{const d=pdt(t.start);return addD(d,-((d.getDay()+6)%7))};
@@ -2859,7 +2862,7 @@ function evCard(it){const e=it.ev;
  <div class="tmt">${esc([it.start&&it.end?`${it.start}–${it.end}`:it.start,e.mode==='online'?'':e.place].filter(Boolean).join('・'))}</div>${e.link?`<div class="tsls"><span class="tsl"><a href="${esc(e.link)}" target="_blank" rel="noopener">${e.mode==='online'?'會議連結':'活動連結'} ↗</a></span></div>`:''}${e.note?`<div class="ttp hint">${esc(e.note)}</div>`:''}</div><span class="tmode ${e.mode==='online'?'on':''}">${e.mode==='online'?'線上':'實體'}</span></div>`}
 function weekItems(t,mon){const out=[],a=monOf(mon),b=addD(a,6);
  TD.courses.filter(c=>c.term===t.id).forEach(c=>{if(c.kind==='adhoc'){(c.sessions||[]).forEach(s=>{if(!s.date)return;const d=pdt(s.date);if(d>=a&&d<=b)out.push({c,s,date:d,start:s.start||c.start||'',end:s.end||c.end||'',room:s.room||c.room||'',key:'s:'+s.id,day:(d.getDay()+6)%7+1,off:offAt(t,d)})})}
-  else{const w=cWeekAt(t,c,a);if(c.day&&w>=1&&w<=tMaxW(t,c)){const d=cDate(t,c,w);out.push({c,s:(c.weeks||{})[w]||{},w,date:d,start:c.start||'',end:c.end||'',room:c.room||'',key:'w:'+w,day:+c.day,off:offAt(t,d)})}}});
+  else{const w=cWeekAt(t,c,a);if(c.day&&w>=1&&w<=tMaxW(t,c)){const d=cDate(t,c,w);const s=(c.weeks||{})[w]||{};out.push({c,s,w,date:d,start:c.start||'',end:c.end||'',room:c.room||'',key:'w:'+w,day:+c.day,off:s.type==='off'?(s.topic||'停課'):offAt(t,d)})}}});
  return out.sort((x,y)=>x.date-y.date||String(x.start).localeCompare(String(y.start)))}
 const slidesHTML=(sl,edit)=>(sl||[]).map((x,i)=>`<span class="tsl"><a href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.u)}">${esc(x.t||'投影片')}</a>${edit?`<button class="ghost" data-sdel="${i}" aria-label="移除這份投影片">×</button>`:''}</span>`).join('');
 function sesCard(it){const c=it.c,sc=tSchool(c.school),s=it.s||{},st=s.st||'todo';
@@ -2879,30 +2882,26 @@ function gridHTML(items){const hm=x=>{const m=/^(\d{1,2}):(\d{2})/.exec(x||'');r
   const nm=i.ev?i.ev.title:i.c.name;return`<div class="tgb${clash.has(i)?' clash':''}${i.off?' off':''}${i.ev?' ev':''}" ${i.ev?`data-tev="${esc(i.ev.id)}"`:`data-tcourse="${esc(i.c.id)}" data-tkey="${esc(i.key)}"`} style="top:${top}px;height:${h}px;left:calc(${lane.get(i)[0]/lane.get(i)[1]*100}% + 3px);width:calc(${100/lane.get(i)[1]}% - 6px);right:auto;--sc:${esc(i.ev?'#8a8175':sc.color)}" title="${esc(nm)}${clash.has(i)?'（時間衝突）':''}"><b>${i.ev?esc(EVK[i.ev.kind]||'行程')+'・':''}${esc(nm)}</b><span>${esc(i.start)}–${esc(i.end)}</span><span>${esc(i.room)}</span>${i.off?'<span>停課</span>':''}</div>`}).join('')}</div>`).join('')}</div>
  ${ok.length<items.length?'<p class="hint">有些課沒有填上課時間，所以沒有排進課表。</p>':''}`}
 const tMonNow=t=>{const[a,b]=tRange(t),m=monOf(today0());return m<a?a:m>monOf(b)?monOf(b):m};
-function courseProg(t,c){if(c.kind==='adhoc'){const ss=c.sessions||[];return{d:ss.filter(s=>s.st==='done').length,n:ss.length}}let n=0,d=0;for(let w=1;w<=cWeeks(t,c);w++){if(offAt(t,cDate(t,c,w)))continue;n++;if(((c.weeks||{})[w]||{}).st==='done')d++}return{d,n}}
+function courseProg(t,c){if(c.kind==='adhoc'){const ss=c.sessions||[];return{d:ss.filter(s=>s.st==='done').length,n:ss.length}}let n=0,d=0;for(let w=1;w<=cWeeks(t,c);w++){if(offAt(t,cDate(t,c,w))||((c.weeks||{})[w]||{}).type==='off')continue;n++;if(((c.weeks||{})[w]||{}).st==='done')d++}return{d,n}}
 const courseWhen=c=>c.kind==='adhoc'?'不定期支援':`每週${DOW[(c.day||1)-1]}${c.start?` ${c.start}${c.end?'–'+c.end:''}`:''}${c.slot?`（${c.slot} 節）`:''}`;
 function teachHTML(){if(!TD)return'<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';const t=tTerm(TV.term)||termNow();if(t)TV.term=t.id;
- const head=`<div class="hh"><h1>教學</h1>${TD.terms.length?`<select id="tTerm" aria-label="學期">${[...TD.terms].sort(tSort).map(x=>`<option value="${esc(x.id)}"${t&&x.id===t.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
-  <button data-t="term-new">＋ 新增學期</button>${t?`<button data-t="term-edit">學期設定</button><button data-t="ics" title="匯入 Google 日曆或 Apple 行事曆">匯出行事曆</button><button data-t="ev-new" title="演講、會議等一次性的行程">＋ 新增行程</button><button class="pri" data-t="course-new">＋ 新增課程</button>`:''}</div>`;
+ const head=`<div class="hh"><h1>教學</h1>${TD.terms.length?`<select id="tTerm" aria-label="學期">${[...TD.terms].sort(tSort).map(x=>`<option value="${esc(x.id)}"${t&&x.id===t.id?' selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">＋ 新增學期…</option></select><button class="ghost ticon" data-t="term-edit" title="改學期名稱、刪除學期" aria-label="改學期名稱、刪除學期">✎</button>`:''}
+  <span style="flex:1"></span>${t?`<button class="ghost" data-t="ics" title="匯入 Google 日曆或 Apple 行事曆">匯出行事曆</button><button data-t="ev-new" title="演講、會議等一次性的行程">＋ 新增行程</button><button class="pri" data-t="course-new">＋ 新增課程</button>`:''}</div>`;
  if(!t)return`<div class="hw">${head}<div class="hempty"><h2>先建立一個學期</h2><p>學期就像一個資料夾，只要取名字（例如 115-2）。各校的開學日、週數在新增課程時再填。</p><div class="act"><button class="pri" data-t="term-new">建立學期</button></div></div></div>`;
  if(TV.course&&tCourse(TV.course))return`<div class="hw">${courseHTML(tCourse(TV.course))}</div>`;
- const[ra,rb]=tRange(t),nowM=monOf(today0());let mon=TV.mon!=null?new Date(TV.mon):tMonNow(t);TV.mon=+mon;const items=weekItems(t,mon),evs=weekEvents(mon),off=offAt(t,mon),isNow=+mon===+nowM;
- const later=[1,2].flatMap(k=>weekItems(t,addD(mon,7*k))).filter(i=>!i.off&&(i.s.st||'todo')==='todo');
- const cs=TD.courses.filter(c=>c.term===t.id);const others=[...TD.terms].filter(x=>x.id!==t.id).sort(tSort);const q=TV.q.toLowerCase();
+ const nowM=monOf(today0());let mon=TV.mon!=null?new Date(TV.mon):tMonNow(t);TV.mon=+mon;const items=weekItems(t,mon),evs=weekEvents(mon),isNow=+mon===+nowM;
+ const cs=TD.courses.filter(c=>c.term===t.id);
  const sch=[...new Set(cs.filter(c=>c.kind!=='adhoc').map(c=>c.school))].map(id=>{const c=cs.find(x=>x.kind!=='adhoc'&&x.school===id),sc=tSchool(id),w=cWeekAt(t,c,mon),st=pdt(cStart(t,c));
   return`<span class="twc"><i class="sdot" style="background:${esc(sc.color)}"></i>${esc(sc.name||'未填學校')}　${w<1?`${fmd(st)} 開學`:w>tMaxW(t,c)?'已結束':`第 ${w} 週`}</span>`}).join('');
- return`<div class="hw">${head}
- <div class="twk"><button data-t="wk-" aria-label="上一週">‹</button><b>${fmd(mon)}–${fmd(addD(mon,6))}</b><button data-t="wk+" aria-label="下一週">›</button>${!isNow?'<button data-t="wk0">回到本週</button>':''}${mon<ra?`<span class="hint">這學期還沒開始</span>`:mon>rb?'<span class="hint">這學期已經結束</span>':''}${off?`<span class="toff">本週停課：${esc(off)}</span>`:''}</div>
- ${sch?`<div class="twcs">${sch}</div>`:''}
- <div class="tsec"><h3>${isNow?'這週':fmd(mon)+' 這週'}的行程（${items.length+evs.length}）</h3>${[...items.map(i=>[i.date,i.start,sesCard(i)]),...evs.map(i=>[i.date,i.start,evCard(i)])].sort((x,y)=>x[0]-y[0]||String(x[1]).localeCompare(String(y[1]))).map(x=>x[2]).join('')||'<p class="hint">這週沒有課，也沒有其他行程。</p>'}</div>
- ${later.length?`<div class="tsec"><h3>接下來兩週還沒準備（${later.length}）</h3>${later.map(sesCard).join('')}</div>`:''}
- <div class="tsec"><h3>行程表</h3>${gridHTML([...items,...evs])}</div>
- ${(()=>{const up=(TD.events||[]).filter(e=>e.date&&pdt(e.date)>=today0()).sort((a,b)=>String(a.date+a.start).localeCompare(String(b.date+b.start)));return up.length?`<div class="tsec"><h3>接下來的演講與其他行程（${up.length}）</h3>${up.slice(0,8).map(e=>{const d=pdt(e.date);return evCard({ev:e,date:d,day:(d.getDay()+6)%7+1,start:e.start||'',end:e.end||''})}).join('')}</div>`:''})()}
- <div class="tsec"><h3>${esc(t.name)} 的課程（${cs.length}）</h3>${cs.length?`<div class="tcards">${cs.map(c=>{const sc=tSchool(c.school),p=courseProg(t,c);return`<div class="tcard" tabindex="0" data-topen="${esc(c.id)}"><div class="tnm"><span class="sdot" style="background:${esc(sc.color)}"></span><b>${esc(c.name)}</b></div>
-  <div class="hint">${esc([sc.name,c.dept,c.code].filter(Boolean).join('・'))}</div><div>${esc(courseWhen(c))}</div><div class="hint">${esc([c.room,c.students?c.students+' 人':''].filter(Boolean).join('・'))}</div>
-  <div class="pr"><span class="bar"><i style="width:${p.n?Math.round(p.d/p.n*100):0}%"></i></span><span>已上 ${p.d}／${p.n}</span></div></div>`}).join('')}</div>`:'<p class="hint">這學期還沒有課程。按「＋ 新增課程」。</p>'}</div>
- ${others.length?`<div class="tsec"><div class="hh2"><h3 style="flex:1">歷年課程</h3><input id="tQ" type="search" placeholder="搜尋課名、學校" value="${esc(TV.q)}"></div>${others.map(x=>{const xs=TD.courses.filter(c=>c.term===x.id&&(!q||[c.name,tSchool(c.school).name,c.dept,c.code].join(' ').toLowerCase().includes(q)));if(q&&!xs.length)return'';
-  return`<details class="tpast"${q?' open':''}><summary>${esc(x.name)}<span class="hint">　${xs.length} 門課</span></summary>${xs.map(c=>`<button class="tprow" data-topen="${esc(c.id)}" data-tterm="${esc(x.id)}"><span class="sdot" style="background:${esc(tSchool(c.school).color)}"></span><b>${esc(c.name)}</b><span class="hint">${esc([tSchool(c.school).name,courseWhen(c)].filter(Boolean).join('・'))}</span></button>`).join('')||'<p class="hint">沒有課程。</p>'}</details>`}).join('')}</div>`:''}</div>`}
+ const list=[...items.map(i=>[i.date,i.start,sesCard(i)]),...evs.map(i=>[i.date,i.start,evCard(i)])].sort((x,y)=>x[0]-y[0]||String(x[1]).localeCompare(String(y[1]))).map(x=>x[2]).join('');
+ const up=(TD.events||[]).filter(e=>e.date&&pdt(e.date)>=today0()).sort((a,b)=>String(a.date+a.start).localeCompare(String(b.date+b.start))).slice(0,6);
+ return`<div class="hw tw">${head}
+ <div class="twk"><button data-t="wk-" aria-label="上一週">‹</button><b>${fmd(mon)}–${fmd(addD(mon,6))}</b><button data-t="wk+" aria-label="下一週">›</button>${!isNow?'<button class="ghost" data-t="wk0">回到本週</button>':''}${sch?`<div class="twcs">${sch}</div>`:''}</div>
+ <div class="tlay"><div>
+  <div class="tsec"><h3>${isNow?'這週':'這週'}的行程（${items.length+evs.length}）</h3>${list||'<p class="hint">這週沒有課，也沒有其他行程。</p>'}</div>
+  <div class="tsec"><h3>行程表</h3>${gridHTML([...items,...evs])}</div></div>
+ <aside class="tside"><div class="tsec"><h3>${esc(t.name)} 的課程（${cs.length}）</h3>${cs.map(c=>{const sc=tSchool(c.school),p=courseProg(t,c);return`<button class="tcl" data-topen="${esc(c.id)}"><span class="sdot" style="background:${esc(sc.color)}"></span><span class="tclb"><b>${esc(c.name)}</b><span class="hint">${esc([sc.name,courseWhen(c)].filter(Boolean).join('・'))}</span><span class="pr"><span class="bar"><i style="width:${p.n?Math.round(p.d/p.n*100):0}%"></i></span><span>${p.d}／${p.n}</span></span></span></button>`}).join('')||'<p class="hint">還沒有課程。按「＋ 新增課程」。</p>'}</div>
+ ${up.length?`<div class="tsec"><h3>接下來的行程</h3>${up.map(e=>{const d=pdt(e.date);return`<button class="tcl" data-tev="${esc(e.id)}"><span class="tevd"><b>${fmd(d)}</b><span>週${DOW[(d.getDay()+6)%7]}</span></span><span class="tclb"><b>${esc(e.title)}</b><span class="hint">${esc([EVK[e.kind],e.start,e.mode==='online'?'線上':e.place].filter(Boolean).join('・'))}</span></span></button>`}).join('')}</div>`:''}</aside></div></div>`}
 function courseHTML(c){const t=tTerm(c.term),sc=tSchool(c.school),cw=cWeekAt(t,c,today0());
  const row=(k,s,extra)=>`<td><select data-tf="type" aria-label="類型">${Object.entries(TTY).map(([v,x])=>`<option value="${v}"${(s.type||'')===v?' selected':''}>${x}</option>`).join('')}</select></td>
   <td>${extra||''}<textarea data-tf="topic" rows="1" placeholder="主題">${esc(s.topic||'')}</textarea></td><td class="tslc">${slidesHTML(s.slides,true)}<button class="ghost tsa" data-sadd="1">＋ 投影片</button></td>
@@ -2911,33 +2910,20 @@ function courseHTML(c){const t=tTerm(c.term),sc=tSchool(c.school),cw=cWeekAt(t,c
  let body;if(c.kind==='adhoc'){const ss=[...(c.sessions||[])].sort((a,b)=>String(a.date||'9').localeCompare(String(b.date||'9')));
   body=`<table class="ttab"><thead><tr><th>日期</th><th>時間</th><th>教室</th><th>類型</th><th>主題</th><th>投影片</th><th>教材</th><th>作業／考試</th><th>備註</th><th>狀態</th><th></th></tr></thead><tbody>${ss.map(s=>`<tr data-sid="${esc(s.id)}"><td><input type="date" data-sf="date" value="${esc(s.date||'')}"></td><td class="ttm"><input type="time" data-sf="start" value="${esc(s.start||c.start||'')}"><input type="time" data-sf="end" value="${esc(s.end||c.end||'')}"></td><td><input data-sf="room" value="${esc(s.room||'')}" placeholder="${esc(c.room||'教室')}"></td>${row('s',s)}<td><button class="ghost danger" data-sdrop="1" aria-label="刪除這次上課">×</button></td></tr>`).join('')}</tbody></table>
   ${ss.length?'':'<p class="hint">還沒有上課日。臨時安排的支援課，每次上課新增一列。</p>'}<div class="row"><button class="pri" data-t="ses-add">＋ 新增上課日</button></div>`}
- else{const N=tMaxW(t,c);body=`<table class="ttab"><thead><tr><th>週</th><th>日期</th><th>類型</th><th>主題</th><th>投影片</th><th>教材</th><th>作業／考試</th><th>備註</th><th>狀態</th></tr></thead><tbody>${Array.from({length:N},(_,i)=>{const w=i+1,s=(c.weeks||{})[w]||{},d=cDate(t,c,w),ow=offAt(t,d);
-  return`<tr data-w="${w}" class="${ow?'off':''}${w===cw?' now':''}"><td class="twn">${w}${w>cWeeks(t,c)?'<span class="hint">順延</span>':''}</td><td class="tdt">${fmd(d)}<span class="hint">週${DOW[(c.day||1)-1]}</span></td>${row('w',s,ow?`<div class="toff">停課：${esc(ow)}</div>`:'')}</tr>`}).join('')}</tbody></table>`}
+ else{const N=tMaxW(t,c);body=`<table class="ttab"><thead><tr><th>週</th><th>日期</th><th>類型</th><th>主題</th><th>投影片</th><th>教材</th><th>作業／考試</th><th>備註</th><th>狀態</th></tr></thead><tbody>${Array.from({length:N},(_,i)=>{const w=i+1,s=(c.weeks||{})[w]||{},d=cDate(t,c,w),ow=s.type==='off'?'':offAt(t,d);
+  return`<tr data-w="${w}" class="${ow||s.type==='off'?'off':''}${w===cw?' now':''}"><td class="twn">${w}${w>cWeeks(t,c)?'<span class="hint">順延</span>':''}</td><td class="tdt">${fmd(d)}<span class="hint">週${DOW[(c.day||1)-1]}</span></td>${row('w',s,ow?`<div class="toff">停課：${esc(ow)}</div>`:'')}</tr>`}).join('')}</tbody></table>`}
  return`<div class="tcv"><button class="ghost" data-t="back">‹ 回到教學</button><div class="tch"><h1><span class="sdot" style="background:${esc(sc.color)}"></span>${esc(c.name)}</h1>
  <div class="tmeta">${esc([sc.name,c.dept,c.code?'課號 '+c.code:'',t.name].filter(Boolean).join('・'))}</div><div class="tmeta">${esc([courseWhen(c),c.kind==='adhoc'?'':'第一週 '+fmd(cMon(t,c))+' 起',c.room,c.students?c.students+' 人':''].filter(Boolean).join('・'))}${c.syllabus?`・<a href="${esc(c.syllabus)}" target="_blank" rel="noopener">課程大綱 ↗</a>`:''}</div>
  <div class="row"><button data-t="course-edit">編輯課程</button><button data-t="course-copy">複製到其他學期</button><button data-t="course-exp">匯出進度表</button><span style="flex:1"></span><button class="ghost danger" data-t="course-del">刪除課程</button></div></div>
  <div class="ttw">${body}</div></div>`}
 /* 表單 */
-function termForm(t){const nw=!t;t=t||{id:'',name:'',off:{},ss:{}};const ss={...(t.ss||{})};let offs=Object.entries(t.off||{}).map(([d,r])=>({d,r})).sort((a,b)=>a.d.localeCompare(b.d));
- const schs=nw?[]:[...new Set(TD.courses.filter(c=>c.term===t.id&&c.kind!=='adhoc'&&c.school).map(c=>c.school))].map(tSchool).filter(x=>x.id);
- const offRows=()=>offs.length?offs.map((o,k)=>{const m=o.d?monOf(pdt(o.d)):null;return`<div class="tofr2"><input type="date" data-od="${k}" value="${esc(o.d)}" aria-label="停課那一週的任一天"><span class="hint">${m?`${fmd(m)}–${fmd(addD(m,6))} 整週`:'選這週的任一天'}</span><input data-or="${k}" value="${esc(o.r||'')}" placeholder="停課理由（例：國定假日、校慶）"><button class="ghost" data-odel="${k}" aria-label="移除">×</button></div>`}).join(''):'<p class="hint" style="margin:0">還沒有停課週。</p>';
- openModal(`${head(nw?'新增學期':'學期設定',nw?'學期就像一個資料夾，各校開學日和週數在新增課程時填':'')}<label for="tfN">學期名稱</label><input id="tfN" value="${esc(t.name)}" placeholder="例：115-2">
- ${nw?'':`${schs.length?`<label>各校開學日</label><p class="hint" style="margin:0 0 6px">同一所學校的課共用；也可以在課程裡改。</p><div class="tssl">${schs.map(x=>`<label class="tssr"><i class="sdot" style="background:${esc(x.color)}"></i><span>${esc(x.name)}</span><input type="date" data-ss="${esc(x.id)}" value="${esc(ss[x.id]||'')}"></label>`).join('')}</div>`:''}
- <label>停課週</label><div id="tfOff" class="tofl2">${offRows()}</div><button class="ghost" id="tfOA">＋ 新增停課週</button>
- <label class="chk"><input type="checkbox" id="tfShift"><span>新加的停課週，那一週和之後的課程內容往後順延一週</span></label>`}
+function termForm(t){const nw=!t;t=t||{id:'',name:'',off:{},ss:{}};const n=nw?0:TD.courses.filter(c=>c.term===t.id).length;
+ openModal(`${head(nw?'新增學期':'學期名稱',nw?'學期就像一個資料夾；各校開學日和週數在新增課程時填':'')}<label for="tfN">學期名稱</label><input id="tfN" value="${esc(t.name)}" placeholder="例：115-2">
  <p class="msg" id="tfMsg"></p><div class="row"><button class="pri" id="tfGo">${nw?'建立':'儲存'}</button>${nw?'':'<button class="ghost danger" id="tfDel">刪除學期</button>'}<button class="ghost" data-x>取消</button></div>`,{sticky:1});
- const redraw=()=>{const x=$('#tfOff');if(x)x.innerHTML=offRows()};
- const oa=$('#tfOA');oa&&(oa.onclick=()=>{offs.push({d:'',r:''});redraw();const ins=md.querySelectorAll('[data-od]');ins[ins.length-1].focus()});
- md.onclick=e=>{const b=e.target.closest('[data-odel]');if(b){offs.splice(+b.dataset.odel,1);redraw()}};
- md.onchange=e=>{const k=e.target.dataset.od;if(k!=null){offs[k].d=e.target.value;redraw()}const sid=e.target.dataset.ss;if(sid!=null){if(e.target.value)ss[sid]=e.target.value;else delete ss[sid]}};
- md.oninput=e=>{const k=e.target.dataset.or;if(k!=null)offs[k].r=e.target.value};
- $('#tfGo').onclick=()=>{const name=$('#tfN').value.trim();if(!name){$('#tfMsg').textContent='學期名稱要填';return}
-  if(TD.terms.some(x=>x!==t&&x.name===name)){$('#tfMsg').textContent='已經有同名的學期';return}
-  if(nw){const x={id:uid('tm'),name,off:{},ss:{}};TD.terms.push(x);TV.term=x.id;TV.course=null}
-  else{const o={};offs.filter(x=>x.d).forEach(x=>{o[iso(monOf(pdt(x.d)))]=String(x.r||'').trim()||'停課'});const added=Object.keys(o).filter(k=>!(t.off||{})[k]).sort();Object.assign(t,{name,off:o,ss:{...ss}});
-   if($('#tfShift').checked&&added.length)TD.courses.filter(c=>c.term===t.id&&c.kind!=='adhoc').forEach(c=>{added.forEach(k=>{const w=cWeekAt(t,c,pdt(k));if(w<1)return;const ks=Object.keys(c.weeks||{}).map(Number).filter(x=>x>=w).sort((a,b)=>b-a);ks.forEach(x=>{c.weeks[x+1]=c.weeks[x];delete c.weeks[x]})})})}
-  TV.mon=null;tSave();closeModal();renderHome()};
- const dl=$('#tfDel');dl&&(dl.onclick=()=>{const n=TD.courses.filter(c=>c.term===t.id).length;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent=n?`再按一次，連同 ${n} 門課一起刪除`:'再按一次確定刪除';return}
+ const go=()=>{const name=$('#tfN').value.trim();if(!name){$('#tfMsg').textContent='學期名稱要填';return}if(TD.terms.some(x=>x!==t&&x.name===name)){$('#tfMsg').textContent='已經有同名的學期';return}
+  if(nw){const x={id:uid('tm'),name,off:{},ss:{}};TD.terms.push(x);TV.term=x.id;TV.course=null}else t.name=name;TV.mon=null;tSave();closeModal();renderHome()};
+ $('#tfGo').onclick=go;$('#tfN').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};
+ const dl=$('#tfDel');dl&&(dl.onclick=()=>{if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent=n?`再按一次，連同 ${n} 門課一起刪除`:'再按一次確定刪除';return}
   TD.courses=TD.courses.filter(c=>c.term!==t.id);TD.terms=TD.terms.filter(x=>x!==t);TV.term=null;TV.course=null;const x=termNow();TV.term=x&&x.id;tSave();closeModal();renderHome()})}
 function eventForm(e){const nw=!e;e=e||{kind:'talk',title:'',date:iso(TV.mon?addD(new Date(TV.mon),Math.min(4,(today0().getDay()+6)%7)):today0()),start:'',end:'',mode:'onsite',place:'',link:'',org:'',note:''};let kind=e.kind||'talk',mode=e.mode||'onsite';
  openModal(`${head(nw?'新增行程':'編輯行程','演講、會議等一次性的行程，會排進行程表')}<label>類型</label><div class="seg" id="efK">${Object.entries(EVK).map(([k,v])=>`<button data-k="${k}">${v}</button>`).join('')}</div>
@@ -3015,7 +3001,7 @@ function docxBlob(title,meta,H,rows,weights){const W=14838,tot=weights.reduce((a
   ['word/document.xml',doc]])}
 function courseExport(c){const t=tTerm(c.term),sc=tSchool(c.school);let rows;const slides=s=>(s.slides||[]).map(x=>`${x.t}：${x.u}`).join('\n');
  if(c.kind==='adhoc')rows=[...(c.sessions||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map((s,i)=>{const d=s.date?pdt(s.date):null;return[String(i+1),d?`${d.getFullYear()}/${fmd(d)}（${DOW[(d.getDay()+6)%7]}）`:'',(s.type?TTY[s.type]+(s.topic?'：':''):'')+(s.topic||''),slides(s),s.mat||'',s.hw||'',s.note||'']});
- else rows=Array.from({length:tMaxW(t,c)},(_,i)=>{const w=i+1,s=(c.weeks||{})[w]||{},d=cDate(t,c,w),o=offAt(t,d);return[String(w),`${d.getFullYear()}/${fmd(d)}`,o?`停課：${o}`:(s.type?TTY[s.type]+(s.topic?'：':''):'')+(s.topic||''),o?'':slides(s),s.mat||'',s.hw||'',s.note||'']});
+ else rows=Array.from({length:tMaxW(t,c)},(_,i)=>{const w=i+1,s=(c.weeks||{})[w]||{},d=cDate(t,c,w),o=s.type==='off'?(s.topic||'停課'):offAt(t,d);return[String(w),`${d.getFullYear()}/${fmd(d)}`,o?`停課：${o}`:(s.type?TTY[s.type]+(s.topic?'：':''):'')+(s.topic||''),o?'':slides(s),s.mat||'',s.hw||'',s.note||'']});
  const H=[c.kind==='adhoc'?'次':'週次','日期','主題','投影片','教材／閱讀','作業／考試','備註'],title=`${c.name} 課程進度表`,
   meta=[sc.name,c.dept,c.code?'課號 '+c.code:'',t.name,courseWhen(c),c.room].filter(Boolean).join('・'),fn=`${c.name} ${t.name} 進度表`.replace(/[\\/:*?"<>|]+/g,' ');
  openModal(`${head('匯出課程進度表',esc(c.name))}<div class="tprev"><table class="ttab"><thead><tr>${H.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x).replace(/\n/g,'<br>')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -3051,8 +3037,8 @@ $('#home').addEventListener('click',e=>{if(homeMode!=='teach')return;const b=e.t
  if(b.dataset.sdrop){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='確定？';return}c.sessions=c.sessions.filter(s=>s!==tg);tSave();return renderHome()}});
 $('#home').addEventListener('input',e=>{if(homeMode!=='teach')return;if(e.target.id==='tQ'){TV.q=e.target.value;const p=e.target.selectionStart;renderHome();const n=$('#tQ');if(n){n.focus();n.setSelectionRange(p,p)}return}
  const f=e.target.dataset.tf,sf=e.target.dataset.sf;if(!f&&!sf)return;const c=tCourse(TV.course);const tr=e.target.closest('tr');if(!c||!tr)return;
- const tg=tr.dataset.w?tItem(c,+tr.dataset.w):(c.sessions||[]).find(s=>s.id===tr.dataset.sid);if(!tg)return;tg[f||sf]=e.target.value;if(e.target.tagName==='TEXTAREA')tAuto(e.target);if(e.target.tagName==='SELECT'&&f==='st')e.target.className=`tst s-${e.target.value}`;tSave()});
-$('#home').addEventListener('change',e=>{if(homeMode!=='teach')return;if(e.target.id==='tTerm'){TV.term=e.target.value;TV.mon=null;TV.course=null;return renderHome()}
+ const tg=tr.dataset.w?tItem(c,+tr.dataset.w):(c.sessions||[]).find(s=>s.id===tr.dataset.sid);if(!tg)return;tg[f||sf]=e.target.value;if(e.target.tagName==='TEXTAREA')tAuto(e.target);if(e.target.tagName==='SELECT'&&f==='st')e.target.className=`tst s-${e.target.value}`;if(f==='type'&&tr.dataset.w)tr.classList.toggle('off',e.target.value==='off'||!!offAt(tTerm(c.term),cDate(tTerm(c.term),c,+tr.dataset.w)));tSave()});
+$('#home').addEventListener('change',e=>{if(homeMode!=='teach')return;if(e.target.id==='tTerm'){if(e.target.value==='__new'){e.target.value=TV.term||'';return termForm(null)}TV.term=e.target.value;TV.mon=null;TV.course=null;return renderHome()}
  if(e.target.dataset.tst){const card=e.target.closest('[data-tcourse]'),c=tCourse(card.dataset.tcourse),k=card.dataset.tkey;const tg=k.startsWith('w:')?tItem(c,+k.slice(2)):(c.sessions||[]).find(s=>s.id===k.slice(2));if(tg){tg.st=e.target.value;e.target.className=`tst s-${tg.st}`;tSave()}}});
 $('#home').addEventListener('keydown',e=>{if(homeMode!=='teach')return;const c=e.target.closest&&e.target.closest('.tcard');if(c&&e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();c.click()}});
 
