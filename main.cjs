@@ -279,12 +279,14 @@ function projectData(pid) {
   if (Object.keys(synth).length) out.synth = synth;
   const clips = listDir(path.join(d, 'clips'));
   if (Object.keys(clips).length) out.clips = clips;
+  const ms = readJSON(path.join(d, 'manuscripts', 'ms.json'));
+  if (ms && ((ms.docs || []).length || (ms.versions || []).length)) out.ms = ms;
   return out;
 }
 // 內容指紋：只看專案內容，不看 updatedAt 這類時間欄位
 function digest(data) {
   const { updatedAt, ...meta } = data.meta;
-  return crypto.createHash('sha1').update(JSON.stringify({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null, clips: data.clips || null })).digest('hex');
+  return crypto.createHash('sha1').update(JSON.stringify({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null, clips: data.clips || null, ms: data.ms || null })).digest('hex');
 }
 const markOf = d => { try { return fs.readFileSync(path.join(d, MARK), 'utf8').trim(); } catch (_) { return ''; } };
 // 找到（必要時建立或改名）這個專案的備份資料夾
@@ -327,6 +329,7 @@ function backupProject(pid, force) {
   }
   const folder = projectFolder(b.dir, pid, data.meta.name, true), dir = path.join(b.dir, folder);
   if (data.clips) mirrorClips(pid, path.join(dir, '素材'));
+  if (data.ms) mirrorMs(pid, path.join(dir, '稿件'));
   if (data.papers && !(pid === BOOKS && b.bookPdfs === false)) mirrorPapers(pid, path.join(dir, '論文')); // PDF 和譯文：有變才複製（書的 PDF 可以在設定裡關掉）
   const base = safeName(data.meta.name) + ' ' + stampNow();
   let name = base + '.json', i = 2;
@@ -795,6 +798,82 @@ function mirrorPapers(pid, destRoot) {
     for (const n of pagesDone(pid, rid)) cp(path.join(src, 'pages', n + '.json'), path.join(dst, 'pages', n + '.json'));
   }
 }
+// 稿件：Word 檔複製到備份資料夾的「稿件」
+function mirrorMs(pid, dst) {
+  const src = path.join(PROJ, pid, 'manuscripts');
+  let fl = []; try { fl = fs.readdirSync(src).filter(f => /^[A-Za-z0-9_-]+\.(docx|pdf)$/.test(f)); } catch (_) { return; }
+  for (const f of fl) {
+    const a = path.join(src, f), b = path.join(dst, f);
+    try { if (!fs.existsSync(b) || fs.statSync(b).size !== fs.statSync(a).size) { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(a, b); } } catch (_) { /* 略過 */ }
+  }
+}
+function restoreMs(pid, ms) {
+  if (!ms || !Array.isArray(ms.versions)) return;
+  const MD = path.join(PROJ, pid, 'manuscripts'), root = bk().dir;
+  const cur = readJSON(path.join(MD, 'ms.json'));
+  if (!cur || !(cur.versions || []).length) writeJSON(path.join(MD, 'ms.json'), ms);
+  let folders = []; try { folders = root ? fs.readdirSync(root).filter(f => !f.startsWith('.')) : []; } catch (_) { /* 略過 */ }
+  for (const v of ms.versions) {
+    if (!v || !ID_RE.test(v.id || '') || !v.file || !v.file.ext) continue;
+    const fn = v.id + '.' + v.file.ext; if (!/^(docx|pdf)$/.test(v.file.ext) || fs.existsSync(path.join(MD, fn))) continue;
+    for (const fd of folders) { const f = path.join(root, fd, '稿件', fn); if (fs.existsSync(f)) { fs.mkdirSync(MD, { recursive: true }); fs.copyFileSync(f, path.join(MD, fn)); break; } }
+  }
+}
+// 讀 .docx：不用外部套件，自己解 zip，再從 XML 抓出段落、追蹤修訂與批註
+function unzipPick(buf, want) {
+  const zlib = require('zlib'), out = {};
+  let e = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 70000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('不是 Word（.docx）檔');
+  let p = buf.readUInt32LE(e + 16); const n = buf.readUInt16LE(e + 10);
+  for (let k = 0; k < n; k++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10), cs = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), el = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lho = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nl).toString('utf8'); p += 46 + nl + el + cl;
+    if (!want.includes(name)) continue;
+    const st = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28), raw = buf.slice(st, st + cs);
+    out[name] = (method === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8');
+  }
+  return out;
+}
+const xdec = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
+const xattr = (s, a) => { const m = new RegExp('w:' + a + '="([^"]*)"').exec(s || ''); return m ? xdec(m[1]) : ''; };
+function parseDocx(buf) {
+  const z = unzipPick(buf, ['word/document.xml', 'word/comments.xml', 'word/styles.xml']), doc = z['word/document.xml'];
+  if (!doc) throw new Error('這個檔案裡找不到 Word 內文');
+  const lvl = {}; // 樣式 → 標題層級
+  for (const m of (z['word/styles.xml'] || '').matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) {
+    const nm = xattr((/<w:name [^>]*>/.exec(m[2]) || [''])[0], 'val'), ol = /<w:outlineLvl w:val="(\d)"/.exec(m[2]);
+    const h = /^heading (\d)$/i.exec(nm) || /^標題 ?(\d)$/.exec(nm); if (h) lvl[m[1]] = +h[1]; else if (ol && +ol[1] < 6) lvl[m[1]] = +ol[1] + 1;
+  }
+  const paras = [], heads = [], anchor = {}, authors = new Set(); let sec = '', ins = 0, del = 0, fmt = 0;
+  const body = (/<w:body>([\s\S]*)<\/w:body>/.exec(doc) || ['', doc])[1];
+  for (const pm of body.matchAll(/<w:p\b(?:[^>]*[^/])?>([\s\S]*?)<\/w:p>/g)) {
+    const x = pm[1], sid = xattr((/<w:pStyle [^>]*>/.exec(x) || [''])[0], 'val'), ol = /<w:pPr>[\s\S]*?<w:outlineLvl w:val="(\d)"/.exec(x);
+    const h = lvl[sid] || (/^heading(\d)$/i.test(sid) ? +sid.slice(-1) : 0) || (ol && +ol[1] < 6 ? +ol[1] + 1 : 0);
+    fmt += (x.match(/<w:(rPrChange|pPrChange)\b/g) || []).length;
+    const segs = []; let mode = '=', who = '';
+    const add = (k, t, a) => { if (!t) return; const l = segs[segs.length - 1]; if (l && l.k === k && l.a === a) l.t += t; else segs.push({ k, t, a }); };
+    for (const m of x.matchAll(/<w:(ins|del|moveFrom|moveTo)(?=[\s>])([^>]*?)(\/?)>|<\/w:(ins|del|moveFrom|moveTo)>|<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:delText(?:\s[^>]*)?>([\s\S]*?)<\/w:delText>|<w:(tab|br)\b[^>]*\/>|<w:commentRangeStart [^>]*w:id="(\d+)"/g)) {
+      if (m[1] && !m[3]) { mode = /ins|moveTo/.test(m[1]) ? '+' : '-'; who = xattr(m[2], 'author'); if (who) authors.add(who); if (mode === '+') ins++; else del++; }
+      else if (m[4]) { mode = '='; who = ''; }
+      else if (m[5] != null) add(mode === '-' ? '-' : mode, xdec(m[5]), who);
+      else if (m[6] != null) add('-', xdec(m[6]), who);
+      else if (m[7]) add(mode, m[7] === 'tab' ? '\t' : '\n', who);
+      else if (m[8] != null) anchor[m[8]] = paras.length;
+    }
+    const t = segs.filter(s => s.k !== '-').map(s => s.t).join(''), o = segs.filter(s => s.k !== '+').map(s => s.t).join('');
+    if (h && t.trim()) { sec = t.trim().slice(0, 80); heads.push({ h, t: sec, i: paras.length }); }
+    const chg = segs.some(s => s.k !== '=');
+    paras.push({ t, ...(chg ? { o, segs } : {}), sec, ...(h ? { h } : {}) });
+  }
+  const comments = [];
+  for (const m of (z['word/comments.xml'] || '').matchAll(/<w:comment\b([^>]*)>([\s\S]*?)<\/w:comment>/g)) {
+    const id = xattr(m[1], 'id'), a = xattr(m[1], 'author'), text = [...m[2].matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)].map(pp => [...pp[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(t => xdec(t[1])).join('')).join('\n').trim();
+    if (a) authors.add(a);
+    const pi = anchor[id]; comments.push({ id, author: a, date: xattr(m[1], 'date'), text, p: pi == null ? null : pi, sec: pi == null ? '' : paras[pi].sec, quote: pi == null ? '' : paras[pi].t.slice(0, 160) });
+  }
+  return { paras, heads, comments, authors: [...authors], ins, del, fmt, chars: paras.reduce((a, p) => a + p.t.length, 0) };
+}
 function mirrorClips(pid, dst) {
   const src = path.join(PROJ, pid, 'clips');
   for (const f of fs.readdirSync(src).filter(f => f.endsWith('.png'))) {
@@ -849,7 +928,7 @@ function restorePapers(pid, papers, wantRids, synth) {
   return got;
 }
 function copyPapers(fromPid, toPid) {
-  for (const sub of ['papers', 'synth', 'clips']) {
+  for (const sub of ['papers', 'synth', 'clips', 'manuscripts']) {
     const s = path.join(PROJ, fromPid, sub), d = path.join(PROJ, toPid, sub);
     if (fs.existsSync(s) && !fs.existsSync(d)) fs.cpSync(s, d, { recursive: true });
   }
@@ -965,6 +1044,7 @@ async function handlePapers(req, res, p, m, u) {
   if (p.length === 5 && p[4] === 'restore' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     if (body.clips) restoreClips(pid, body.clips);
+    if (body.ms) restoreMs(pid, body.ms);
     return sendJSON(res, { found: restorePapers(pid, body.papers || {}, body.rids || [], body.synth) });
   }
   if (p.length === 5 && p[4] === 'copy-to' && m === 'POST') {
@@ -1101,6 +1181,49 @@ async function handle(req, res) {
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
   // 素材夾：專案資料夾/clips/<id>.png＋<id>.json（截取的圖表）
+  // 稿件：projects/<pid>/manuscripts/ms.json（版本、討論、待改）＋ <版本 id>.docx
+  if (p[1] === 'projects' && p[3] === 'ms' && ID_RE.test(p[2] || '')) {
+    const MD = path.join(PROJ, p[2], 'manuscripts'), MF = path.join(MD, 'ms.json');
+    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (p.length === 4 && m === 'GET') return sendJSON(res, readJSON(MF) || { docs: [], versions: [], meetings: [], todos: [] });
+    if (p.length === 4 && m === 'PUT') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      if (!body || !Array.isArray(body.versions)) return err(res, 400, '格式錯誤');
+      writeJSON(MF, { docs: body.docs || [], versions: body.versions, meetings: body.meetings || [], todos: body.todos || [], updatedAt: Date.now() });
+      return sendJSON(res, { ok: true });
+    }
+    const vid = p[5] || '';
+    if (p[4] === 'file' && ID_RE.test(vid)) {
+      const fileOf = () => ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(f => fs.existsSync(f));
+      if (m === 'POST') {
+        let buf; try { buf = await readRaw(req, 200 * 1024 * 1024); } catch (e) { return err(res, 400, e.message); }
+        const ext = buf.slice(0, 4).toString('latin1') === '%PDF' ? 'pdf' : buf.readUInt32LE(0) === 0x04034b50 ? 'docx' : '';
+        if (!ext) return err(res, 400, '請上傳 Word（.docx）或 PDF 檔；舊版 .doc 請先在 Word 另存成 .docx');
+        fs.mkdirSync(MD, { recursive: true }); for (const x of ['docx', 'pdf']) fs.rmSync(path.join(MD, vid + '.' + x), { force: true }); fs.rmSync(path.join(MD, vid + '.parse.json'), { force: true });
+        fs.writeFileSync(path.join(MD, vid + '.' + ext), buf);
+        return sendJSON(res, { ext, size: buf.length });
+      }
+      const f = fileOf(); if (!f) return err(res, 404, '找不到這個版本的檔案');
+      if (m === 'GET') { res.writeHead(200, { 'Content-Type': f.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
+      if (m === 'DELETE') { fs.rmSync(f, { force: true }); fs.rmSync(path.join(MD, vid + '.parse.json'), { force: true }); return sendJSON(res, { ok: true }); }
+    }
+    if (p[4] === 'parse' && ID_RE.test(vid) && m === 'GET') {
+      const f = path.join(MD, vid + '.docx'), cf = path.join(MD, vid + '.parse.json');
+      if (!fs.existsSync(f)) return err(res, 404, '這個版本沒有 Word 檔');
+      const mt = fs.statSync(f).mtimeMs, c = readJSON(cf); if (c && c.mt === mt && c.v === 1) return sendJSON(res, c.r);
+      try { const r = parseDocx(fs.readFileSync(f)); writeJSON(cf, { v: 1, mt, r }); return sendJSON(res, r); } catch (e) { return err(res, 400, '讀不出這個 Word 檔：' + e.message); }
+    }
+    if (p[4] === 'open' && ID_RE.test(vid) && m === 'POST') {
+      let body = {}; try { body = await readBody(req); } catch (_) { /* 略過 */ }
+      const f = ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(x => fs.existsSync(x)); if (!f) return err(res, 404, '找不到檔案');
+      if (!IS_ELECTRON) return err(res, 400, '只有桌面版可以直接打開');
+      const tmp = path.join(os.tmpdir(), 'Javis Studio 稿件'); fs.mkdirSync(tmp, { recursive: true });
+      const nm = String(body.name || vid).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || vid, dst = path.join(tmp, nm + path.extname(f));
+      fs.copyFileSync(f, dst); const e2 = await electron.shell.openPath(dst); if (e2) return err(res, 400, e2);
+      return sendJSON(res, { ok: true });
+    }
+    return err(res, 404, '找不到');
+  }
   if (p[1] === 'projects' && p[3] === 'clips' && ID_RE.test(p[2] || '')) {
     const CD = path.join(PROJ, p[2], 'clips');
     if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
