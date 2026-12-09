@@ -14,15 +14,41 @@ const electron = IS_ELECTRON ? require('electron') : null;
 const app = electron && electron.app;
 
 const WEB = path.join(__dirname, 'web');
-// 從 Javis Studio 改名為 Javis Studio：第一次打開新版時，把舊資料夾的資料和設定複製過來（舊的保留不動）
+// 從舊名 Paper Javis 改名為 Javis Studio：第一次打開新版時，把舊資料夾的資料和設定複製過來（舊的保留不動）。
+// 舊名用字串相加寫，免得之後整批改名時被一起換掉。
 if (app && !process.env.PJ_DATA) {
   try {
-    const ud = app.getPath('userData'), old = path.join(path.dirname(ud), 'Javis Studio');
-    if (old !== ud && !fs.existsSync(path.join(ud, 'data')) && fs.existsSync(path.join(old, 'data'))) {
+    const OLD_NAME = 'Paper' + ' Javis';
+    const ud = app.getPath('userData'), old = path.join(path.dirname(ud), OLD_NAME), mark = path.join(ud, '.migrated-from-paper-javis');
+    // 新資料夾裡有沒有使用者自己的東西（只有自動建立的「未分專案」「書櫃」空殼不算）
+    const hasContent = d => {
+      try {
+        const pj = path.join(d, 'projects');
+        for (const n of fs.existsSync(pj) ? fs.readdirSync(pj) : []) {
+          if (n.startsWith('.')) continue;
+          if (n !== 'inbox' && n !== 'books') return true;
+          const pp = path.join(pj, n, 'papers'); if (fs.existsSync(pp) && fs.readdirSync(pp).some(x => !x.startsWith('.'))) return true;
+        }
+        const t = JSON.parse(fs.readFileSync(path.join(d, 'teaching.json'), 'utf8'));
+        return !!(t && t.courses && t.courses.length);
+      } catch (_) { return false; }
+    };
+    if (old !== ud && !fs.existsSync(mark) && fs.existsSync(path.join(old, 'data')) && !hasContent(path.join(ud, 'data'))) {
       fs.mkdirSync(ud, { recursive: true });
-      for (const n of ['data', 'config.json', 'Local Storage']) { const src = path.join(old, n); if (fs.existsSync(src)) fs.cpSync(src, path.join(ud, n), { recursive: true }); }
+      const stamp = Date.now();
+      for (const n of ['data', 'Local Storage']) {
+        const src = path.join(old, n), dst = path.join(ud, n);
+        if (!fs.existsSync(src)) continue;
+        if (fs.existsSync(dst)) fs.renameSync(dst, path.join(ud, n + '-空白-' + stamp)); // 新版自動建的空資料先移開，不刪
+        fs.cpSync(src, dst, { recursive: true });
+      }
+      // 設定：以舊版為主（備份位置等），舊版沒有的才用新版的
+      const rd = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return {}; } };
+      const oc = rd(path.join(old, 'config.json')), nc = rd(path.join(ud, 'config.json'));
+      fs.writeFileSync(path.join(ud, 'config.json'), JSON.stringify({ ...nc, ...oc }, null, 1));
+      fs.writeFileSync(mark, new Date().toISOString());
     }
-  } catch (_) { /* 搬不過來就當新安裝 */ }
+  } catch (e) { console.error('搬移舊版資料失敗', e); }
 }
 const DATA = process.env.PJ_DATA || (app ? path.join(app.getPath('userData'), 'data') : path.join(__dirname, 'data'));
 const PROJ = path.join(DATA, 'projects');

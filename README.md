@@ -375,7 +375,7 @@ Javis Studio 備份/
 
 ## 更新到新版
 
-> **從 Paper Javis 更新到 Javis Studio（1.8.0）**：app 改名了。第一次打開 Javis Studio 時，會自動把舊版 Paper Javis 的專案、書櫃、設定複製過來，舊資料原封不動留著。確認都在之後，就可以把舊的 Paper Javis.app（或 Windows 的 Paper Javis 資料夾）刪掉。自動備份會繼續存到你原本設定的備份資料夾。
+> **從 Paper Javis 更新到 Javis Studio（1.8.0 起）**：app 改名了。第一次打開 Javis Studio 時，會自動把舊版 Paper Javis 的專案、書櫃、設定複製過來，舊資料原封不動留著。確認都在之後，就可以把舊的 Paper Javis.app（或 Windows 的 Paper Javis 資料夾）刪掉。自動備份會繼續存到你原本設定的備份資料夾。
 
 1. 到 **Releases** 下載新版的 zip。
 2. 關掉 Javis Studio。
