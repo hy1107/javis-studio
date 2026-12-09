@@ -316,9 +316,22 @@ function makeBackup(opts = {}) {
     try { const r = backupProject(m.id, !!opts.force); if (r && r.skipped) out.skipped++; else if (r) out.made.push(r); }
     catch (e) { firstErr = firstErr || e; }
   }
+  if (!opts.only) { try { backupTeaching(b); } catch (e) { firstErr = firstErr || e; } }
   b.last = Date.now(); b.lastError = firstErr ? String(firstErr.message || firstErr).slice(0, 300) : ''; saveConf();
   if (firstErr && !out.made.length) throw firstErr;
   return out;
+}
+// 教學（學期、課程、每週安排）：備份資料夾/教學/教學 日期.json，有改才多存一份
+const TEACH = () => path.join(DATA, 'teaching.json');
+function backupTeaching(b) {
+  const t = readJSON(TEACH()); if (!t) return;
+  const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
+  if (b.teachHash === hash) return;
+  const dir = path.join(b.dir, '教學'); fs.mkdirSync(dir, { recursive: true });
+  writeJSON(path.join(dir, `教學 ${stampNow()}.json`), { kind: 'paper-javis-teaching', exportedAt: new Date().toISOString(), teaching: t });
+  b.teachHash = hash;
+  const old = fs.readdirSync(dir).filter(f => /^教學 .+\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t);
+  old.slice(b.keep || 30).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
 }
 function backupIfDue() {
   const b = bk();
@@ -1107,6 +1120,15 @@ async function handle(req, res) {
     }
   }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
+  if (p[1] === 'teaching' && p.length === 2) {
+    if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [] });
+    if (m === 'PUT') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      if (!body || !Array.isArray(body.terms) || !Array.isArray(body.courses)) return err(res, 400, '格式錯誤');
+      writeJSON(TEACH(), { schools: Array.isArray(body.schools) ? body.schools : [], terms: body.terms, courses: body.courses, updatedAt: Date.now() });
+      return sendJSON(res, { ok: true });
+    }
+  }
   if (p[1] === 'books') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, bookList());
     if (m === 'POST' && p.length === 2) return sendJSON(res, { pid: ensureBooks() });
