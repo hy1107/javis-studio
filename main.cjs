@@ -27,7 +27,7 @@ const MAX_BODY = 8 * 1024 * 1024;
 
 const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
   '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
-const MODES = { text: { tools: '', allow: null, timeout: 300 }, research: { tools: 'WebSearch,WebFetch', allow: 'WebSearch,WebFetch', timeout: 900 },
+const MODES = { text: { tools: '', allow: null, timeout: 300 }, long: { tools: '', allow: null, timeout: 600 }, research: { tools: 'WebSearch,WebFetch', allow: 'WebSearch,WebFetch', timeout: 900 },
   // 翻譯：只能讀工作資料夾裡那一頁 PDF
   read: { tools: 'Read', allow: 'Read', timeout: 420 } };
 const DENY = 'Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit,Read,Glob,Grep,Agent,Task';
@@ -288,7 +288,7 @@ function backupProject(pid, force) {
     return { pid, skipped: true };
   }
   const folder = projectFolder(b.dir, pid, data.meta.name, true), dir = path.join(b.dir, folder);
-  if (data.papers) mirrorPapers(pid, path.join(dir, '論文')); // PDF 和譯文：有變才複製
+  if (data.papers && !(pid === BOOKS && b.bookPdfs === false)) mirrorPapers(pid, path.join(dir, '論文')); // PDF 和譯文：有變才複製（書的 PDF 可以在設定裡關掉）
   const base = safeName(data.meta.name) + ' ' + stampNow();
   let name = base + '.json', i = 2;
   while (fs.existsSync(path.join(dir, name))) name = base + '-' + (i++) + '.json';
@@ -332,7 +332,7 @@ function backupStatus() {
   let old = 0; try { old = b.dir ? fs.readdirSync(b.dir).filter(f => BK_OLD_RE.test(f)).length : 0; } catch (_) { /* 略過 */ }
   const per = {};
   for (const [pid, r] of Object.entries(b.projects)) per[pid] = { last: r.last || 0, folder: r.folder || '' };
-  return { enabled: !!b.enabled, dir: b.dir, keep: b.keep, last: b.last, lastError: b.lastError, projects: per, oldFull: old, suggested: s.dir, suggestedKind: s.kind, canChoose: IS_ELECTRON };
+  return { enabled: !!b.enabled, dir: b.dir, keep: b.keep, bookPdfs: b.bookPdfs !== false, last: b.last, lastError: b.lastError, projects: per, oldFull: old, suggested: s.dir, suggestedKind: s.kind, canChoose: IS_ELECTRON };
 }
 // 某個專案的所有備份（新到舊），附上當時的大小
 function projectHistory(pid) {
@@ -730,7 +730,7 @@ function paperSmall(pid) {
   const out = {};
   for (const rid of Object.keys(listPapers(pid))) {
     const d = paperDir(pid, rid);
-    out[rid] = { paper: readPaper(pid, rid), notes: readJSON(path.join(d, 'notes.json')), chat: readJSON(path.join(d, 'chat.json')), extract: readJSON(path.join(d, 'extract.json')), done: pagesDone(pid, rid) };
+    out[rid] = { paper: readPaper(pid, rid), notes: readJSON(path.join(d, 'notes.json')), chat: readJSON(path.join(d, 'chat.json')), extract: readJSON(path.join(d, 'extract.json')), study: readJSON(path.join(d, 'study.json')), done: pagesDone(pid, rid) };
   }
   return out;
 }
@@ -755,6 +755,7 @@ function restorePapers(pid, papers, wantRids, synth) {
     if (s.notes) writeJSON(path.join(d, 'notes.json'), s.notes);
     if (s.chat) writeJSON(path.join(d, 'chat.json'), s.chat);
     if (s.extract) writeJSON(path.join(d, 'extract.json'), s.extract);
+    if (s.study) writeJSON(path.join(d, 'study.json'), s.study);
   }
   const rids = new Set([...(wantRids || []), ...Object.keys(papers || {})]);
   const root = bk().dir;
@@ -795,6 +796,7 @@ async function readRaw(req, max) {
 function allPapers() {
   const out = [];
   for (const meta of listProjects()) {
+    if (meta.books) continue;
     const refs = listDir(path.join(PROJ, meta.id, 'refs'));
     for (const [rid, s] of Object.entries(listPapers(meta.id))) {
       if (!s.hasPdf) continue;
@@ -812,6 +814,62 @@ function ensureInbox() {
   const f = path.join(PROJ, INBOX, 'meta.json');
   if (!fs.existsSync(f)) writeJSON(f, { id: INBOX, name: '未分專案', inbox: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
   return INBOX;
+}
+// 書櫃：書也存成一個隱藏的「專案」，每本書用論文的格式存，沿用閱讀器、翻譯、筆記、備份
+const BOOKS = 'books';
+function ensureBooks() {
+  const f = path.join(PROJ, BOOKS, 'meta.json');
+  if (!fs.existsSync(f)) writeJSON(f, { id: BOOKS, name: '書櫃', books: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
+  return BOOKS;
+}
+const studyFile = rid => path.join(paperDir(BOOKS, rid), 'study.json');
+function readStudy(rid) { const j = readJSON(studyFile(rid)) || {}; return { book: j.book || {}, summary: j.summary || {}, quiz: j.quiz || {}, cards: Array.isArray(j.cards) ? j.cards : [], time: j.time || {} }; }
+function bookList() {
+  ensureBooks();
+  const refs = listDir(path.join(PROJ, BOOKS, 'refs')), out = [];
+  for (const [rid, s] of Object.entries(listPapers(BOOKS))) {
+    const r = refs[rid] || {}, p = readPaper(BOOKS, rid) || {}, st = readStudy(rid);
+    out.push({ rid, hasPdf: s.hasPdf, title: r.title || (s.meta && s.meta.title) || '', authors: r.authors || '', year: r.year || '', publisher: r.publisher || r.venue || '', pages: s.pages, status: s.status, lastPage: s.lastPage,
+      addedAt: s.addedAt, openedAt: p.openedAt || 0, trans: s.trans, thumb: fs.existsSync(path.join(paperDir(BOOKS, rid), 'thumb.png')),
+      book: st.book, time: st.time, summaries: Object.keys(st.summary), quizzes: Object.fromEntries(Object.entries(st.quiz).map(([k, q]) => [k, (q.attempts || []).slice(-1)[0] || null])),
+      cards: st.cards.length });
+  }
+  return out;
+}
+async function addBook(buf, name) {
+  ensureBooks();
+  const rid = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const s = await savePdf(BOOKS, rid, buf, name);
+  const title = (s.found && s.found.title) || String(name || '').replace(/\.pdf$/i, '') || '未命名的書';
+  const keys = new Set(Object.values(listDir(path.join(PROJ, BOOKS, 'refs'))).map(x => x.key));
+  let key = 'book' + rid.slice(-4); while (keys.has(key)) key += 'x';
+  writeJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { id: rid, key, title, authors: (s.found && s.found.authors) || '', year: '', venue: '', link: '', note: '', publisher: '', rank: '', rankSrc: '', cites: '', kind: 'book' });
+  writeJSON(studyFile(rid), { book: { shelf: 'want', lists: [], chapters: null, done: {} }, summary: {}, quiz: {}, cards: [], time: {} });
+  return { rid, title };
+}
+// 把書的某一章加到專案的文獻庫
+function bookToProject(rid, pid, ch) {
+  if (!ID_RE.test(pid) || pid === BOOKS || !fs.existsSync(path.join(PROJ, pid, 'meta.json'))) throw new Error('沒有這個專案');
+  const ref = readJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json')); if (!ref) throw new Error('找不到這本書');
+  const st = readStudy(rid), c = ch && (st.book.chapters || []).find(x => x.id === ch);
+  const last = String(ref.authors || '').split(';')[0].trim().split(/\s+/).pop() || 'book';
+  const base = (last + (ref.year || '')).toLowerCase().replace(/[^a-z0-9]/g, '') || 'book';
+  const keys = new Set(Object.values(listDir(path.join(PROJ, pid, 'refs'))).map(x => x.key));
+  let key = base, i = 2; while (keys.has(key)) key = base + '_' + (i++);
+  const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const note = c ? `書中章節：${c.title}（PDF 第 ${c.start}–${c.end} 頁）` : '整本書';
+  writeJSON(path.join(PROJ, pid, 'refs', id + '.json'), { id, key, title: ref.title || '', authors: ref.authors || '', year: ref.year || '', venue: ref.publisher || '', link: '', note, publisher: ref.publisher || '', rank: '', rankSrc: '', cites: '', kind: 'book' });
+  return { id, key };
+}
+// 概念卡放到專案畫布：加一段「給 AI 寫作時參考」的文字
+function noteToCanvas(pid, tid, text) {
+  if (!ID_RE.test(pid) || !ID_RE.test(tid)) throw new Error('格式錯誤');
+  const f = path.join(PROJ, pid, 'tabs', tid + '.json'), t = readJSON(f); if (!t) throw new Error('找不到這個頁籤');
+  t.notes = Array.isArray(t.notes) ? t.notes : [];
+  const nodes = (t.nodes || []).concat(t.notes), y = nodes.reduce((m, n) => Math.max(m, (+n.y || 0) + 140), 60);
+  t.notes.push({ id: 'x' + Date.now().toString(36), kind: 'note', text: String(text || '').slice(0, 4000), x: 60, y: Math.min(y, 2400), w: 320, size: 'm', color: 1, ai: true });
+  writeJSON(f, t);
+  const mf = path.join(PROJ, pid, 'meta.json'), m = readJSON(mf); if (m) { m.updatedAt = Date.now(); writeJSON(mf, m); }
 }
 // 把一篇論文（文獻＋PDF＋譯文＋筆記）複製到另一個專案；搬移＝複製後由介面刪掉原本那筆
 function copyPaperTo(pid, rid, to) {
@@ -999,6 +1057,57 @@ async function handle(req, res) {
     }
   }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
+  if (p[1] === 'books') {
+    if (m === 'GET' && p.length === 2) return sendJSON(res, bookList());
+    if (m === 'POST' && p.length === 2) return sendJSON(res, { pid: ensureBooks() });
+    if (m === 'POST' && p.length === 3 && p[2] === 'add') {
+      let buf; try { buf = await readRaw(req, MAX_PDF + 1); } catch (e) { return err(res, 400, e.message); }
+      try { return sendJSON(res, await addBook(buf, decodeURIComponent(u.searchParams.get('name') || ''))); } catch (e) { return err(res, 400, e.message); }
+    }
+    if (m === 'POST' && p.length === 3 && p[2] === 'restore') { // 匯入「書櫃」的備份：書併回書櫃，不另外建專案
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      ensureBooks(); let n = 0;
+      for (const [rid, r] of Object.entries(body.refs || {})) if (ID_RE.test(rid) && r && !fs.existsSync(path.join(PROJ, BOOKS, 'refs', rid + '.json'))) { writeJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { ...r, id: rid }); n++; }
+      const papers = Object.fromEntries(Object.entries(body.papers || {}).filter(([rid]) => ID_RE.test(rid) && !fs.existsSync(path.join(paperDir(BOOKS, rid), 'paper.json'))));
+      return sendJSON(res, { added: n, found: restorePapers(BOOKS, papers, [], null) });
+    }
+    if (m === 'GET' && p.length === 3 && p[2] === 'cards') {
+      const out = []; for (const b of bookList()) for (const c of readStudy(b.rid).cards) out.push({ ...c, rid: b.rid, book: b.title }); return sendJSON(res, out);
+    }
+    if (m === 'POST' && p.length === 3 && p[2] === 'tocanvas') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      try { noteToCanvas(String(body.pid || ''), String(body.tid || ''), body.text); return sendJSON(res, { ok: true }); } catch (e) { return err(res, 400, e.message); }
+    }
+    const rid = p[2];
+    if (!ID_RE.test(rid || '') || !fs.existsSync(paperDir(BOOKS, rid))) return err(res, 404, '找不到這本書');
+    if (p[3] === 'study') {
+      if (m === 'GET') return sendJSON(res, readStudy(rid));
+      if (m === 'PUT') {
+        let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+        const st = readStudy(rid);
+        if (body.book && typeof body.book === 'object') st.book = { ...st.book, ...body.book };
+        for (const k of ['summary', 'quiz']) if (body[k] && typeof body[k] === 'object') for (const [ch, v] of Object.entries(body[k])) { if (v === null) delete st[k][ch]; else st[k][ch] = v; }
+        if (Array.isArray(body.cards)) st.cards = body.cards.slice(0, 5000);
+        if (body.time && /^\d{4}-\d{2}-\d{2}$/.test(body.time.day) && body.time.secs > 0) st.time[body.time.day] = (st.time[body.time.day] || 0) + Math.min(3600, Math.round(body.time.secs));
+        writeJSON(studyFile(rid), st);
+        if (body.info && typeof body.info === 'object') {
+          const rf = path.join(PROJ, BOOKS, 'refs', rid + '.json'), r = readJSON(rf) || { id: rid };
+          for (const k of ['title', 'authors', 'year', 'publisher']) if (body.info[k] !== undefined) r[k] = String(body.info[k]).slice(0, 400);
+          writeJSON(rf, r);
+        }
+        return sendJSON(res, st);
+      }
+    }
+    if (m === 'POST' && p[3] === 'cite') {
+      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      try { return sendJSON(res, bookToProject(rid, String(body.pid || ''), body.ch ? String(body.ch) : '')); } catch (e) { return err(res, 400, e.message); }
+    }
+    if (m === 'DELETE' && p.length === 3) {
+      cancelPaper(BOOKS, rid); const tr = path.join(DATA, 'trash'); fs.mkdirSync(tr, { recursive: true });
+      fs.renameSync(paperDir(BOOKS, rid), path.join(tr, `book-${rid}-${Date.now()}`)); fs.rmSync(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { force: true });
+      return sendJSON(res, { ok: true });
+    }
+  }
   if (m === 'GET' && p[1] === 'claude' && p[2] === 'status') return sendJSON(res, await claudeStatus(u.searchParams.has('force')));
   if (p[1] === 'backup') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, backupStatus());
@@ -1018,6 +1127,7 @@ async function handle(req, res) {
       }
       if (body.enabled !== undefined) b.enabled = !!body.enabled;
       if (body.keep !== undefined) b.keep = Math.max(3, Math.min(365, Number(body.keep) || 30));
+      if (body.bookPdfs !== undefined) b.bookPdfs = !!body.bookPdfs;
       saveConf();
       if (b.enabled && b.dir && (!b.last || body.dir !== undefined)) { try { makeBackup(); } catch (e) { b.lastError = String(e.message || e); saveConf(); } }
       return sendJSON(res, backupStatus());
