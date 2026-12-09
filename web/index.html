@@ -128,7 +128,7 @@ mark.hl.hlz{background:none!important;padding:0;border-bottom:3px solid #e2c76a}
 .toff{display:inline-block;font-size:12px;color:#8a3f2c;background:#f6e3dc;border-radius:99px;padding:2px 10px}
 .tsec{margin:0 0 26px}.tsec h3{font:600 16px/1.3 "Noto Serif TC",serif;margin:0 0 10px}
 .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
-.wks{margin-bottom:28px}.wks .hh2 button{min-height:30px;padding:2px 10px}.wkg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}@media(max-width:900px){.wkg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wks{margin-bottom:28px}.wkchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.wkchips .wki{width:auto;margin:0}.wks .hh2 button{min-height:30px;padding:2px 10px}.wkg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}@media(max-width:900px){.wkg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .wkd{background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:8px;min-height:96px}.wkd.now{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.wkh{font-size:12px;color:var(--mute);margin-bottom:6px}.wkh span{float:right}.wkd.now .wkh{color:var(--acc);font-weight:600}
 .wki{display:block;width:100%;text-align:left;min-height:0;padding:4px 6px 4px 8px;margin-bottom:4px;border:0;border-left:3px solid var(--sc,#8a8175);border-radius:6px;background:#f6f2ea;font-size:12px;font-weight:400;line-height:1.35}.wki b{display:block;font-size:11px;color:var(--mute);font-weight:500}.wki.off{opacity:.5;text-decoration:line-through}.wki.ev{border-left-style:dashed}.wki.due{--sc:#b0603a;background:#fbefe7}
 .ids .idq{margin:2px 0 12px}.idb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}@media(max-width:800px){.idb{grid-template-columns:1fr}}
@@ -1858,15 +1858,14 @@ function idSave(){clearTimeout(idSave.t);idSave.t=setTimeout(()=>apiJ('PUT','/ap
 const idOf=id=>(ID&&ID.ideas||[]).find(x=>x.id===id);
 function newIdea(title,extra){const x={id:uid('i'),title:String(title||'').trim().slice(0,200),desc:'',tags:[],src:{kind:'self',text:''},st:'idea',at:Date.now(),upd:Date.now(),rq:{bg:'',gap:'',q:'',contrib:''},notes:'',clips:[],reading:[],...(extra||{})};ID.ideas.unshift(x);idSave();return x}
 /* 主頁：本週行程 */
-function weekStripHTML(){if(!LOCAL)return'';const nowM=monOf(today0()),mon=wkMon?new Date(wkMon):nowM,days=Array.from({length:7},(_,i)=>addD(mon,i));
- const items=[];if(TD){TD.terms.forEach(t=>weekItems(t,mon).forEach(i=>items.push({k:'c',d:i.date,s:i.start,i,t})));weekEvents(mon).forEach(i=>items.push({k:'e',d:i.date,s:i.start,i}))}
- msDue.forEach(x=>{const d=pdt(x.due);if(d>=mon&&d<=addD(mon,6))items.push({k:'d',d,s:'~',x})});
- const cell=it=>it.k==='c'?`<button class="wki${it.i.off?' off':''}" data-wkc="${esc(it.i.c.id)}" data-wkt="${esc(it.t.id)}" style="--sc:${esc(tSchool(it.i.c.school).color)}"><b>${esc(it.i.start||'')}</b>${esc(it.i.c.name)}${it.i.off?'（停課）':''}</button>`
-  :it.k==='e'?`<button class="wki ev" data-wke="${esc(it.i.ev.id)}"><b>${esc(it.i.start||'')}</b>${esc(EVK[it.i.ev.kind]||'行程')}・${esc(it.i.ev.title)}</button>`
-  :`<button class="wki due" data-wkd="${esc(it.x.pid)}" title="${esc(it.x.project+'・'+it.x.doc)}"><b>截止</b>${esc(trunc(it.x.text,30))}</button>`;
- const today=+today0();
+function weekStripHTML(){if(!LOCAL)return'';const nowM=monOf(today0()),mon=wkMon?new Date(wkMon):nowM;
+ const items=[];if(TD){TD.terms.forEach(t=>weekItems(t,mon).forEach(i=>items.push(i)));weekEvents(mon).forEach(i=>items.push(i))}
+ const due=msDue.filter(x=>{const d=pdt(x.due);return d>=mon&&d<=addD(mon,6)}).sort((a,b)=>a.due.localeCompare(b.due));
+ const hm=x=>/^\d{1,2}:\d{2}/.test(x||''),untimed=items.filter(i=>!hm(i.start)||!hm(i.end));
+ const chips=[...untimed.map(i=>`<button class="wki${i.ev?' ev':''}" ${i.ev?`data-tev="${esc(i.ev.id)}"`:`data-tcourse="${esc(i.c.id)}"`} style="--sc:${esc(i.ev?'#8a8175':tSchool(i.c.school).color)}"><b>週${DOW[i.day-1]} ${fmd(i.date)}</b>${esc(i.ev?i.ev.title:i.c.name)}</button>`),
+  ...due.map(x=>`<button class="wki due" data-wkd="${esc(x.pid)}" title="${esc(x.project+'・'+x.doc)}"><b>週${DOW[(pdt(x.due).getDay()+6)%7]} ${fmd(pdt(x.due))} 截止</b>${esc(trunc(x.text,40))}</button>`)];
  return`<div class="wks${wkOff?' off':''}"><div class="hh2"><h2>本週行程</h2><span class="cnt">${fmd(mon)}–${fmd(addD(mon,6))}</span><button class="ghost" data-wk="-" aria-label="上一週">‹</button>${+mon!==+nowM?'<button class="ghost" data-wk="0">本週</button>':''}<button class="ghost" data-wk="+" aria-label="下一週">›</button><button class="ghost" data-wk="t">${wkOff?'展開':'收合'}</button></div>
- ${wkOff?'':`<div class="wkg">${days.map(d=>{const its=items.filter(x=>+x.d===+d).sort((a,b)=>String(a.s).localeCompare(String(b.s)));return`<div class="wkd${+d===today?' now':''}"><div class="wkh">週${DOW[(d.getDay()+6)%7]} <span>${fmd(d)}</span></div>${its.map(cell).join('')}</div>`}).join('')}</div>${TD&&!TD.terms.length&&!items.length?'<p class="hint">在「教學」加入課程和行程，就會顯示在這裡。</p>':''}`}</div>`}
+ ${wkOff?'':`${chips.length?`<div class="wkchips"><span class="hint">截止與沒排時間的：</span>${chips.join('')}</div>`:''}${TD?gridHTML(items):''}`}</div>`}
 /* 主頁：點子板 */
 function ideasHTML(){if(!LOCAL)return'';if(!ID)return'<div class="hsec2"><div class="hh2"><h2>點子與規劃</h2></div><p class="hint">載入中…</p></div>';
  const L=ID.ideas,col=s=>L.filter(x=>x.st===s),card=x=>`<div class="idc" draggable="true" data-idea="${esc(x.id)}" tabindex="0"><b>${esc(x.title||'（沒有標題）')}</b>${x.desc?`<div class="hint">${esc(trunc(x.desc,70))}</div>`:''}<div class="idm">${(x.tags||[]).map(t=>`<span class="idt">${esc(t)}</span>`).join('')}${(x.reading||[]).length?`<span class="hint">閱讀 ${x.reading.length}</span>`:''}${x.pid?'<span class="hint">有流程圖</span>':''}</div></div>`;
@@ -1933,6 +1932,8 @@ $('#home').addEventListener('click',async e=>{if(homeMode==='teach')return;
  const wc=e.target.closest('[data-wkc]');if(wc){TV.term=wc.dataset.wkt;TV.course=null;TV.mon=wkMon||null;return setHomeMode('teach')}
  const we=e.target.closest('[data-wke]');if(we){const ev=(TD.events||[]).find(x=>x.id===we.dataset.wke);if(ev)eventForm(ev);return}
  const wd=e.target.closest('[data-wkd]');if(wd)return openProject(wd.dataset.wkd,null,'ms');
+ const gt=e.target.closest('.wks [data-tcourse]');if(gt){const c=tCourse(gt.dataset.tcourse);if(c){TV.term=c.term;setHomeMode('teach');TV.course=c.id;renderHome();scrollTo(0,0);return}}
+ const ge=e.target.closest('.wks [data-tev]');if(ge){const ev=(TD.events||[]).find(x=>x.id===ge.dataset.tev);if(ev)eventForm(ev);return}
  const ib=e.target.closest('[data-ibook]');if(ib)return openBook(ib.dataset.ibook);
  const ic=e.target.closest('[data-idea]');if(ic&&!e.target.closest('.idp')){IV.open=ic.dataset.idea;renderHome();scrollTo(0,0);return}
  const x=IV.open&&idOf(IV.open);if(!x)return;
