@@ -885,6 +885,118 @@ function parseDocx(buf) {
   }
   return { paras, heads, comments, authors: [...authors], ins, del, fmt, chars: paras.reduce((a, p) => a + p.t.length, 0) };
 }
+
+// ---------- NotebookLM 素材包：PDF＋筆記（.docx）存到本機資料夾，讓使用者上傳 ----------
+const nlmRoot = () => (conf.nlmDir && fs.existsSync(conf.nlmDir)) ? conf.nlmDir : path.join(app ? app.getPath('downloads') : os.homedir(), 'Javis Studio NotebookLM');
+const nlmName = (s, n = 80) => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[. ]+$/, '') || '未命名';
+function zipBuild(files) {
+  const zlib = require('zlib'), parts = [], cen = []; let off = 0; const now = new Date();
+  const dT = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dD = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8'), data = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data, 'utf8'), comp = zlib.deflateRawSync(data), crc = zlib.crc32(data) >>> 0;
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8); h.writeUInt16LE(dT, 10); h.writeUInt16LE(dD, 12); h.writeUInt32LE(crc, 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10); c.writeUInt16LE(dT, 12); c.writeUInt16LE(dD, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, name, comp); cen.push(c, name); off += 30 + name.length + comp.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+// blocks: [{s:'h1'|'h2'|'h3'|'p'|'q'|'li'|'small', t}]
+function docxBuild(blocks) {
+  const X = v => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ST = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', q: 'Quote', small: 'Small', li: 'ListPara' };
+  const body = blocks.filter(b => b && String(b.t || '').trim()).map(b => `<w:p>${ST[b.s] ? `<w:pPr><w:pStyle w:val="${ST[b.s]}"/></w:pPr>` : ''}<w:r><w:t xml:space="preserve">${b.s === 'li' ? '• ' : ''}${String(b.t).split('\n').map(X).join('</w:t></w:r><w:r><w:br/><w:t xml:space="preserve">')}</w:t></w:r></w:p>`).join('');
+  const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const sty = (id, name, sz, o = {}) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="${o.b || 0}" w:after="${o.a || 120}"/>${o.lvl != null ? `<w:outlineLvl w:val="${o.lvl}"/>` : ''}${o.ind ? `<w:ind w:left="${o.ind}"/>` : ''}</w:pPr><w:rPr>${o.bold ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
+  const styles = `${XH}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${sty('Heading1', 'heading 1', 36, { bold: 1, b: 120, a: 160, lvl: 0 })}${sty('Heading2', 'heading 2', 28, { bold: 1, b: 280, a: 100, lvl: 1 })}${sty('Heading3', 'heading 3', 24, { bold: 1, b: 180, a: 80, lvl: 2 })}${sty('Quote', 'Quote', 22, { ind: 360, c: '444444', a: 60 })}${sty('Small', 'Small', 18, { c: '7A7266' })}${sty('ListPara', 'List Paragraph', 22, { ind: 240, a: 60 })}</w:styles>`;
+  return zipBuild([
+    { name: '[Content_Types].xml', data: `${XH}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', data: `${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>` },
+    { name: 'word/_rels/document.xml.rels', data: `${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'word/document.xml', data: `${XH}<w:document ${W}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:right="1100" w:bottom="1200" w:left="1100" w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>` },
+    { name: 'word/styles.xml', data: styles },
+  ]);
+}
+const blocksText = bl => bl.filter(b => b && String(b.t || '').trim()).map(b => b.s === 'h1' ? `# ${b.t}` : b.s === 'h2' ? `\n## ${b.t}` : b.s === 'h3' ? `\n### ${b.t}` : b.s === 'li' ? `- ${b.t}` : b.s === 'q' ? `> ${String(b.t).replace(/\n/g, '\n> ')}` : b.t).join('\n');
+const nlmToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const refLine = r => [r.authors, r.year ? `(${r.year})` : '', r.title, r.venue].filter(Boolean).join('. ');
+function projRefs(pid) { const out = {}; const d = path.join(PROJ, pid, 'refs'); for (const f of (fs.existsSync(d) ? fs.readdirSync(d) : [])) { if (!f.endsWith('.json')) continue; const r = readJSON(path.join(d, f)); if (r && r.id) out[r.id] = r; } return out; }
+function hlBlocks(hs) {
+  const out = [];
+  for (const h of (hs || []).slice().sort((a, b) => (a.page || 0) - (b.page || 0))) {
+    const pg = h.page ? `p.${h.page}` : '';
+    if (h.kind === 'pn') { if (h.note) out.push({ s: 'li', t: `${pg} 便利貼：${h.note}` }); continue; }
+    if (h.kind === 'ai') { out.push({ s: 'li', t: `${pg} 問 AI：${h.q || h.text || ''}${h.a || h.note ? `\n回答：${h.a || h.note}` : ''}` }); continue; }
+    if (h.text) out.push({ s: 'q', t: `「${h.text}」${pg ? `（${pg}）` : ''}` });
+    if (h.note) out.push({ s: 'p', t: `我的筆記：${h.note}` });
+  }
+  return out;
+}
+function nlmProjectNotes(pid, rids) {
+  const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {}, refs = projRefs(pid);
+  const bl = [{ s: 'h1', t: `${meta.name || '專案'}：我的閱讀筆記` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
+  if (meta.topic) bl.push({ s: 'p', t: `研究主題：${meta.topic}` });
+  for (const rid of rids) {
+    const r = refs[rid] || {}, pp = readPaper(pid, rid) || {}, n = readJSON(path.join(paperDir(pid, rid), 'notes.json')) || {};
+    bl.push({ s: 'h2', t: r.title || pp.refTitle || rid }, { s: 'small', t: [r.authors, r.year, r.venue].filter(Boolean).join(' · ') });
+    const hb = hlBlocks(n.highlights); bl.push(...(hb.length ? hb : [{ s: 'small', t: '（還沒有劃線或筆記）' }]));
+  }
+  return bl;
+}
+const NTYPE = { data: '資料來源', process: '元件／模組', model: '模型／方法', output: '產出', decision: '決策點' };
+function nlmProjectStruct(pid) {
+  const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {}, refs = projRefs(pid), byKey = {};
+  Object.values(refs).forEach(r => { byKey[r.key] = r; byKey[r.id] = r; });
+  const cite = k => { const r = byKey[k]; if (!r) return k; const a = String(r.authors || '').split(/;|,| and /)[0].trim().split(' ').pop(); return `${a || r.title}${r.year ? ' ' + r.year : ''}`; };
+  const bl = [{ s: 'h1', t: `${meta.name || '專案'}：研究架構` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
+  if (meta.topic) bl.push({ s: 'p', t: `研究主題：${meta.topic}` });
+  if (meta.journal || meta.target) bl.push({ s: 'p', t: `目標期刊：${meta.journal || meta.target}` });
+  for (const tb of meta.tabs || []) {
+    const t = readJSON(path.join(PROJ, pid, 'tabs', tb.id + '.json')) || {};
+    bl.push({ s: 'h2', t: [tb.sec, tb.name].filter(Boolean).join(' ') || '頁籤' });
+    if (t.goal) bl.push({ s: 'p', t: `這一節要說明：${t.goal}` });
+    const ns = (t.nodes || []).slice().sort((a, b) => (a.x || 0) - (b.x || 0) || (a.y || 0) - (b.y || 0));
+    for (const n of ns) {
+      bl.push({ s: 'h3', t: `【${NTYPE[n.type] || '泡泡'}】${n.title || ''}` });
+      if (n.desc) bl.push({ s: 'p', t: n.desc });
+      if (n.detail) bl.push({ s: 'p', t: `細節：${n.detail}` });
+      if (n.formula) bl.push({ s: 'p', t: `公式：${n.formula}` });
+      if (n.rationale) bl.push({ s: 'p', t: `為什麼這樣做：${n.rationale}` });
+      if ((n.refs || []).length) bl.push({ s: 'small', t: `參考：${n.refs.map(cite).join('；')}` });
+    }
+    if (typeof t.notes === 'string' && t.notes.trim()) bl.push({ s: 'p', t: `筆記：${t.notes}` });
+  }
+  const rs = Object.values(refs); if (rs.length) { bl.push({ s: 'h2', t: '參考文獻' }); rs.sort((a, b) => String(a.authors || a.title).localeCompare(String(b.authors || b.title))).forEach(r => bl.push({ s: 'li', t: refLine(r) + (r.link ? ` ${r.link}` : '') })); }
+  return bl;
+}
+function nlmBookNotes(rid) {
+  const pp = readPaper(BOOKS, rid) || {}, st = readJSON(path.join(paperDir(BOOKS, rid), 'study.json')) || {}, n = readJSON(path.join(paperDir(BOOKS, rid), 'notes.json')) || {};
+  const title = (pp.meta && pp.meta.title) || pp.refTitle || '書', chs = ((st.book || {}).chapters || []).slice().sort((a, b) => a.start - b.start), hs = n.highlights || [];
+  const bl = [{ s: 'h1', t: `《${title}》我的讀書筆記` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
+  const L = v => Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : [x.term || x.name || x.title, x.desc || x.def || x.explain || x.text].filter(Boolean).join('：')).filter(Boolean) : v ? [String(v)] : [];
+  const used = new Set();
+  for (const c of chs) {
+    bl.push({ s: 'h2', t: c.title });
+    const sm = (st.summary || {})[c.id];
+    if (sm) { if (sm.overview) bl.push({ s: 'p', t: sm.overview }); for (const [k, lab] of [['concepts', '重要概念'], ['formulas', '公式'], ['pitfalls', '容易誤解']]) { const it = L(sm[k]); if (it.length) { bl.push({ s: 'h3', t: lab }); it.forEach(x => bl.push({ s: 'li', t: x })); } } }
+    const mine = hs.filter(h => h.page >= c.start && h.page <= (c.end || c.start)); mine.forEach(h => used.add(h));
+    if (mine.length) { bl.push({ s: 'h3', t: '我的劃線與筆記' }, ...hlBlocks(mine)); }
+  }
+  const rest = hs.filter(h => !used.has(h)); if (rest.length) bl.push({ s: 'h2', t: chs.length ? '其他頁的劃線與筆記' : '我的劃線與筆記' }, ...hlBlocks(rest));
+  const cards = st.cards || []; if (cards.length) { bl.push({ s: 'h2', t: '概念卡' }); cards.forEach(k => bl.push({ s: 'li', t: `${k.front}：${k.back}` })); }
+  return { title, bl };
+}
+function nlmIdea(iid) {
+  const x = ((readJSON(IDEAS()) || {}).ideas || []).find(i => i.id === iid); if (!x) throw new Error('找不到這個點子');
+  const rq = x.rq || {}, bl = [{ s: 'h1', t: `論文點子：${x.title}` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
+  if (x.desc) bl.push({ s: 'p', t: x.desc }); if ((x.tags || []).length) bl.push({ s: 'small', t: `標籤：${x.tags.join('、')}` });
+  for (const [k, lab] of [['bg', '背景'], ['gap', '研究缺口'], ['q', '研究問題'], ['contrib', '預期貢獻']]) if (rq[k]) bl.push({ s: 'h2', t: lab }, { s: 'p', t: rq[k] });
+  if (x.notes) bl.push({ s: 'h2', t: '筆記' }, { s: 'p', t: x.notes });
+  if ((x.clips || []).length) { bl.push({ s: 'h2', t: '閱讀摘錄' }); x.clips.forEach(c => bl.push({ s: 'q', t: `「${c.text}」（${[c.from, c.page ? 'p.' + c.page : ''].filter(Boolean).join('，')}）` })); }
+  if ((x.reading || []).length) { bl.push({ s: 'h2', t: '閱讀清單' }); x.reading.forEach(r => bl.push({ s: 'li', t: `${refLine(r)}${r.link ? ' ' + r.link : ''}${r.why ? `\n相關原因：${r.why}` : ''}` })); }
+  if (x.crit) bl.push({ s: 'h2', t: '對這個點子的質疑（Claude）' }, { s: 'p', t: x.crit });
+  return { title: x.title, bl };
+}
 function mirrorClips(pid, dst) {
   const src = path.join(PROJ, pid, 'clips');
   for (const f of fs.readdirSync(src).filter(f => f.endsWith('.png'))) {
@@ -1290,6 +1402,41 @@ async function handle(req, res) {
     }
   }
   if (m === 'POST' && p.length === 2 && p[1] === 'inbox') return sendJSON(res, { pid: ensureInbox() });
+  if (p[1] === 'nlm') {
+    if (m === 'GET' && p.length === 2) return sendJSON(res, { dir: nlmRoot(), custom: !!(conf.nlmDir && fs.existsSync(conf.nlmDir)), desk: IS_ELECTRON });
+    if (m === 'POST' && p[2] === 'choose') {
+      if (!IS_ELECTRON) return err(res, 400, '只有桌面版可以選資料夾');
+      const r = await electron.dialog.showOpenDialog({ title: '選擇 NotebookLM 素材包要存的資料夾', defaultPath: nlmRoot(), properties: ['openDirectory', 'createDirectory'], buttonLabel: '存到這裡' });
+      if (!r.canceled && r.filePaths[0]) { conf.nlmDir = r.filePaths[0]; saveConf(); }
+      return sendJSON(res, { dir: nlmRoot(), custom: !!conf.nlmDir });
+    }
+    if (m === 'POST' && p[2] === 'reset') { delete conf.nlmDir; saveConf(); return sendJSON(res, { dir: nlmRoot(), custom: false }); }
+    if (m === 'POST' && (p[2] === 'export' || p[2] === 'text')) {
+      let b; try { b = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+      try {
+        let name, docs = [], pdfs = [];
+        if (b.kind === 'project' && ID_RE.test(b.pid || '')) {
+          const meta = readJSON(path.join(PROJ, b.pid, 'meta.json')); if (!meta) throw new Error('找不到這個專案');
+          name = meta.name; const refs = projRefs(b.pid), rids = (b.rids || []).filter(r => ID_RE.test(r) && readPaper(b.pid, r));
+          if (b.notes !== false) docs.push({ f: '00 我的閱讀筆記', bl: nlmProjectNotes(b.pid, rids) });
+          if (b.struct !== false) docs.push({ f: '00 研究架構', bl: nlmProjectStruct(b.pid) });
+          rids.forEach(r => { const f = path.join(paperDir(b.pid, r), 'original.pdf'); if (fs.existsSync(f)) pdfs.push({ src: f, name: (refs[r] || {}).title || (readPaper(b.pid, r) || {}).refTitle || r }); });
+        } else if (b.kind === 'book' && ID_RE.test(b.rid || '')) {
+          const x = nlmBookNotes(b.rid); name = x.title; if (b.notes !== false) docs.push({ f: `00 ${nlmName(x.title, 40)} 讀書筆記`, bl: x.bl });
+          const f = path.join(paperDir(BOOKS, b.rid), 'original.pdf'); if (b.pdf !== false && fs.existsSync(f)) pdfs.push({ src: f, name: x.title });
+        } else if (b.kind === 'idea' && ID_RE.test(b.iid || '')) {
+          const x = nlmIdea(b.iid); name = '點子 ' + x.title; docs.push({ f: '00 點子規劃', bl: x.bl });
+        } else throw new Error('不知道要匯出什麼');
+        if (p[2] === 'text') return sendJSON(res, { text: docs.map(d => blocksText(d.bl)).join('\n\n\n') });
+        const dir = path.join(nlmRoot(), nlmName(name, 60)); fs.mkdirSync(dir, { recursive: true });
+        const files = [], used = new Set();
+        for (const d of docs) { const fn = nlmName(d.f) + '.docx'; fs.writeFileSync(path.join(dir, fn), docxBuild(d.bl)); files.push(fn); used.add(fn); }
+        for (const x of pdfs) { let fn = nlmName(x.name) + '.pdf', k = 2; while (used.has(fn)) fn = nlmName(x.name) + ` (${k++}).pdf`; used.add(fn); fs.copyFileSync(x.src, path.join(dir, fn)); files.push(fn); }
+        if (IS_ELECTRON && b.open !== false) electron.shell.openPath(dir).catch(() => {});
+        return sendJSON(res, { dir, files });
+      } catch (e) { return err(res, 400, e.message || '匯出失敗'); }
+    }
+  }
   if (p[1] === 'ideas' && p.length === 2) {
     if (m === 'GET') return sendJSON(res, readJSON(IDEAS()) || { ideas: [] });
     if (m === 'PUT') {
