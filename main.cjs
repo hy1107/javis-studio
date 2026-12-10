@@ -373,7 +373,27 @@ function backupIdeas(b) {
   const old = fs.readdirSync(dir).filter(f => /^點子 .+\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t);
   old.slice(b.keep || 30).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
 }
+// 課程教材檔案：DATA/teaching-files/<課程 id>/<教材 id>.<副檔名>
+const TFILES = () => path.join(DATA, 'teaching-files');
+const extOk = e => /^[a-z0-9]{1,8}$/.test(e || '');
+function tfileOf(cid, mid) { const d = path.join(TFILES(), cid); try { const f = fs.readdirSync(d).find(x => x.startsWith(mid + '.')); return f ? path.join(d, f) : null; } catch (_) { return null; } }
+function mirrorTeachFiles(b) {
+  let cs = []; try { cs = fs.readdirSync(TFILES()).filter(x => ID_RE.test(x)); } catch (_) { return; }
+  for (const cid of cs) { const src = path.join(TFILES(), cid), dst = path.join(b.dir, '教學', '教材', cid);
+    for (const f of fs.readdirSync(src)) { const a = path.join(src, f), c = path.join(dst, f); try { if (!fs.existsSync(c) || fs.statSync(c).size !== fs.statSync(a).size) { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(a, c); } } catch (_) { /* 略過 */ } } }
+}
+function restoreTeachFiles() {
+  const root = bk().dir; if (!root) return 0; let n = 0;
+  const t = readJSON(TEACH()) || {};
+  for (const c of t.courses || []) for (const m of c.mats || []) {
+    if (!m || m.kind !== 'file' || !ID_RE.test(c.id || '') || !ID_RE.test(m.id || '') || !m.file || !extOk(m.file.ext) || tfileOf(c.id, m.id)) continue;
+    const f = path.join(root, '教學', '教材', c.id, m.id + '.' + m.file.ext);
+    if (fs.existsSync(f)) { fs.mkdirSync(path.join(TFILES(), c.id), { recursive: true }); fs.copyFileSync(f, path.join(TFILES(), c.id, m.id + '.' + m.file.ext)); n++; }
+  }
+  return n;
+}
 function backupTeaching(b) {
+  try { mirrorTeachFiles(b); } catch (_) { /* 略過 */ }
   const t = readJSON(TEACH()); if (!t) return;
   const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
   if (b.teachHash === hash) return;
@@ -1424,6 +1444,19 @@ async function handle(req, res) {
         } else if (b.kind === 'book' && ID_RE.test(b.rid || '')) {
           const x = nlmBookNotes(b.rid); name = x.title; if (b.notes !== false) docs.push({ f: `00 ${nlmName(x.title, 40)} 讀書筆記`, bl: x.bl });
           const f = path.join(paperDir(BOOKS, b.rid), 'original.pdf'); if (b.pdf !== false && fs.existsSync(f)) pdfs.push({ src: f, name: x.title });
+        } else if (b.kind === 'course' && ID_RE.test(b.cid || '')) {
+          const T = readJSON(TEACH()) || {}, c = (T.courses || []).find(x => x.id === b.cid); if (!c) throw new Error('找不到這門課');
+          const sc = (T.schools || []).find(x => x.id === c.school) || {}, tm = (T.terms || []).find(x => x.id === c.term) || {};
+          name = `${c.name} ${tm.name || ''}`.trim();
+          const TYL = { pdf: 'PDF', doc: '文件', slides: '簡報', paper: '論文', video: '影片', web: '網頁', image: '圖片', sheet: '表格', other: '其他' };
+          const useL = k => /^w\d+$/.test(k) ? `第${k.slice(1)}週` : k;
+          const bl = [{ s: 'h1', t: `${c.name}：課程教材與參考資料` }, { s: 'small', t: [sc.name, c.dept, tm.name, `Javis Studio 匯出・${nlmToday()}`].filter(Boolean).join('・') }];
+          const wk = Object.entries(c.weeks || {}).filter(([, w]) => w && (w.topic || w.mat)).sort((a, z) => a[0] - z[0]);
+          if (wk.length) { bl.push({ s: 'h2', t: '每週主題' }); wk.forEach(([n, w]) => bl.push({ s: 'li', t: `第${n}週：${w.topic || ''}${w.mat ? `（教材：${w.mat}）` : ''}` })); }
+          const ms = (c.mats || []).filter(Boolean);
+          if (ms.length) { bl.push({ s: 'h2', t: '參考資料' }); ms.forEach(m => { bl.push({ s: 'h3', t: `【${TYL[m.type] || '資料'}】${m.title || ''}` }); if (m.url) bl.push({ s: 'p', t: m.url }); if ((m.use || []).length) bl.push({ s: 'small', t: '用在：' + m.use.map(useL).join('、') }); if (m.note) bl.push({ s: 'p', t: m.note }); }); }
+          docs.push({ f: '00 參考資料清單', bl });
+          for (const m of ms) if (m.kind === 'file' && (b.rids || []).includes(m.id) && /^(pdf|docx|pptx|txt|md|csv|epub)$/.test((m.file || {}).ext || '')) { const f = tfileOf(m.cid || c.id, m.id); if (f) pdfs.push({ src: f, name: m.title || m.id, ext: m.file.ext }); }
         } else if (b.kind === 'idea' && ID_RE.test(b.iid || '')) {
           const x = nlmIdea(b.iid); name = '點子 ' + x.title; docs.push({ f: '00 點子規劃', bl: x.bl });
         } else throw new Error('不知道要匯出什麼');
@@ -1431,7 +1464,7 @@ async function handle(req, res) {
         const dir = path.join(nlmRoot(), nlmName(name, 60)); fs.mkdirSync(dir, { recursive: true });
         const files = [], used = new Set();
         for (const d of docs) { const fn = nlmName(d.f) + '.docx'; fs.writeFileSync(path.join(dir, fn), docxBuild(d.bl)); files.push(fn); used.add(fn); }
-        for (const x of pdfs) { let fn = nlmName(x.name) + '.pdf', k = 2; while (used.has(fn)) fn = nlmName(x.name) + ` (${k++}).pdf`; used.add(fn); fs.copyFileSync(x.src, path.join(dir, fn)); files.push(fn); }
+        for (const x of pdfs) { const ex = x.ext || 'pdf'; let fn = nlmName(x.name) + '.' + ex, k = 2; while (used.has(fn)) fn = nlmName(x.name) + ` (${k++}).${ex}`; used.add(fn); fs.copyFileSync(x.src, path.join(dir, fn)); files.push(fn); }
         if (IS_ELECTRON && b.open !== false) electron.shell.openPath(dir).catch(() => {});
         return sendJSON(res, { dir, files });
       } catch (e) { return err(res, 400, e.message || '匯出失敗'); }
@@ -1457,6 +1490,34 @@ async function handle(req, res) {
       for (const t of ms.todos || []) if (t && t.due && (t.st === 'todo' || t.st === 'doing')) out.push({ pid, project: meta.name || '', doc: ((ms.docs || []).find(d => d.id === t.doc) || {}).title || '', id: t.id, text: t.text, sec: t.sec || '', due: t.due, st: t.st });
     }
     return sendJSON(res, out);
+  }
+  // 課程教材：上傳／打開／刪除檔案；查連結標題
+  if (p[1] === 'teaching' && p[2] === 'files') {
+    if (m === 'POST' && p[3] === 'restore') return sendJSON(res, { restored: restoreTeachFiles() });
+    const cid = p[3] || '', mid = p[4] || ''; if (!ID_RE.test(cid) || !ID_RE.test(mid)) return err(res, 400, '格式錯誤');
+    if (m === 'POST' && p.length === 5) {
+      const ext = String(u.searchParams.get('ext') || '').toLowerCase(); if (!extOk(ext)) return err(res, 400, '不支援這種檔案');
+      let buf; try { buf = await readRaw(req, 300 * 1024 * 1024); } catch (e) { return err(res, 400, e.message); }
+      const d = path.join(TFILES(), cid); fs.mkdirSync(d, { recursive: true }); const old = tfileOf(cid, mid); if (old) fs.rmSync(old, { force: true });
+      fs.writeFileSync(path.join(d, mid + '.' + ext), buf); return sendJSON(res, { ext, size: buf.length });
+    }
+    const f = tfileOf(cid, mid); if (!f) return err(res, 404, '找不到這個檔案，可能還沒從備份還原');
+    if (m === 'GET') { res.writeHead(200, { 'Content-Type': ({ '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' })[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
+    if (m === 'DELETE') { fs.rmSync(f, { force: true }); return sendJSON(res, { ok: true }); }
+    if (m === 'POST' && p[5] === 'open') { if (!IS_ELECTRON) return err(res, 400, '只有桌面版可以直接打開'); const e2 = await electron.shell.openPath(f); return e2 ? err(res, 400, e2) : sendJSON(res, { ok: true }); }
+  }
+  if (p[1] === 'linkinfo' && m === 'GET') {
+    const url = String(u.searchParams.get('u') || ''); if (!/^https?:\/\//.test(url)) return err(res, 400, '連結格式錯誤');
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 7000);
+    try {
+      if (/(^|\.)youtube\.com\/|youtu\.be\//.test(url)) { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { signal: ac.signal }); if (r.ok) { const j = await r.json(); return sendJSON(res, { title: j.title || '', author: j.author_name || '' }); } }
+      const r = await fetch(url, { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 JavisStudio', 'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8' } });
+      const ct = r.headers.get('content-type') || ''; if (/pdf/.test(ct)) return sendJSON(res, { title: '', pdf: true });
+      const reader = r.body.getReader(); let html = '', n = 0; while (n < 400000) { const { done, value } = await reader.read(); if (done) break; n += value.length; html += Buffer.from(value).toString('utf8'); if (/<\/head>/i.test(html)) break; } try { reader.cancel(); } catch (_) { /* 略過 */ }
+      const dec = x => String(x || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/\s+/g, ' ').trim();
+      const og = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i.exec(html) || /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title/i.exec(html), tt = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+      return sendJSON(res, { title: dec((og && og[1]) || (tt && tt[1]) || '').slice(0, 300) });
+    } catch (_) { return sendJSON(res, { title: '' }); } finally { clearTimeout(tm); }
   }
   if (p[1] === 'teaching' && p.length === 2) {
     if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [], events: [] });
