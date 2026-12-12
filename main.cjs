@@ -53,10 +53,8 @@ const DATA = process.env.PJ_DATA || (app ? path.join(app.getPath('userData'), 'd
 const PROJ = path.join(DATA, 'projects');
 // 這台電腦的設定（備份位置等），不放在資料夾裡
 const CONF_DIR = process.env.PJ_CONF || (app ? app.getPath('userData') : __dirname);
-const CONF_FILE = path.join(CONF_DIR, 'config.json');
-let conf = (() => { try { return JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); } catch (_) { return {}; } })();
-delete conf.dataDir; // 這個版本不使用共用資料夾，固定用預設位置
-function saveConf() { try { fs.mkdirSync(CONF_DIR, { recursive: true }); fs.writeFileSync(CONF_FILE, JSON.stringify(conf, null, 1)); } catch (_) { /* 略過 */ } }
+const { createSettings } = require('./src/infrastructure/storage/settings.cjs');
+const { config: conf, save: saveConf, updateBackup } = createSettings(CONF_DIR);
 const { ID_RE } = require('./src/server/validation.cjs');
 const { createProjectRoutes } = require('./src/server/modules/projects/routes.cjs');
 const MAX_BODY = 8 * 1024 * 1024;
@@ -76,16 +74,12 @@ const projectRoutes = createProjectRoutes(projects, homeList);
 //   專案名稱/
 //     .paper-javis-project      ← 記錄這個資料夾屬於哪個專案
 //     專案名稱 2026-12-08 1810.json
-const crypto = require('crypto');
-const BK_DAY = 20 * 3600 * 1000;      // 超過 20 小時就檢查一次（每天一次）
+const { createBackupService, digest, writeSnapshot } = require('./src/server/modules/backup/service.cjs');
 const BK_FILE_RE = /^.+ \d{4}-\d{2}-\d{2} \d{4}(-\d+)?\.json$/;
 const BK_OLD_RE = /^Paper Javis 備份 \d{4}-\d{2}-\d{2} \d{4}(-\d+)?\.json$/; // 舊版的全部專案備份
 const MARK = '.paper-javis-project';
 const TRASH_DAYS = 30;
-const bk = () => {
-  const b = (conf.backup = conf.backup || {});
-  return Object.assign(b, { enabled: !!b.enabled, dir: b.dir || '', keep: b.keep || 30, last: b.last || 0, lastError: b.lastError || '', projects: b.projects || {} });
-};
+const bk = () => conf.backup;
 function suggestBackupDir() {
   const home = os.homedir(), isDir = d => { try { return !!d && fs.statSync(d).isDirectory(); } catch (_) { return false; } };
   const name = 'Javis Studio 備份';
@@ -119,9 +113,10 @@ function projectData(pid) {
   return out;
 }
 // 內容指紋：只看專案內容，不看 updatedAt 這類時間欄位
-function digest(data) {
+function projectDigest(data) {
   const { updatedAt, ...meta } = data.meta;
-  return crypto.createHash('sha1').update(JSON.stringify({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null, clips: data.clips || null, ms: data.ms || null })).digest('hex');
+  return digest({ meta, tabs: data.tabs, refs: data.refs, papers: data.papers || null,
+    clips: data.clips || null, ms: data.ms || null, synth: data.synth });
 }
 const markOf = d => { try { return fs.readFileSync(path.join(d, MARK), 'utf8').trim(); } catch (_) { return ''; } };
 // 找到（必要時建立或改名）這個專案的備份資料夾
@@ -157,7 +152,7 @@ function stampNow() {
 function backupProject(pid, force) {
   const b = bk(), data = projectData(pid);
   if (!data) return null;
-  const hash = digest(data), rec = b.projects[pid] || {};
+  const hash = projectDigest(data), rec = b.projects[pid] || {};
   if (!force && rec.hash === hash && rec.folder && fs.existsSync(path.join(b.dir, rec.folder, rec.file || ''))) {
     projectFolder(b.dir, pid, data.meta.name, false); // 名稱改了的話資料夾還是要跟著改
     return { pid, skipped: true };
@@ -167,43 +162,27 @@ function backupProject(pid, force) {
   if (data.ms) mirrorMs(pid, path.join(dir, '稿件'));
   if (data.papers && !(pid === BOOKS && b.bookPdfs === false)) mirrorPapers(pid, path.join(dir, '論文')); // PDF 和譯文：有變才複製（書的 PDF 可以在設定裡關掉）
   const base = safeName(data.meta.name) + ' ' + stampNow();
-  let name = base + '.json', i = 2;
-  while (fs.existsSync(path.join(dir, name))) name = base + '-' + (i++) + '.json';
-  const body = JSON.stringify({ schema: 'paper-javis-project-backup/v1', exportedAt: new Date().toISOString(), device: os.hostname(), ...data }, null, 1);
-  const tmp = path.join(dir, '.' + name + '.tmp');
-  fs.writeFileSync(tmp, body, 'utf8');
-  fs.renameSync(tmp, path.join(dir, name));
+  const name = writeSnapshot(dir, base, {
+    schema: 'paper-javis-project-backup/v1', exportedAt: new Date().toISOString(), device: os.hostname(), ...data,
+  });
   const files = backupFiles(dir), keep = Math.max(3, Math.min(365, Number(b.keep) || 30));
   for (const f of files.slice(0, Math.max(0, files.length - keep))) { try { fs.unlinkSync(path.join(dir, f)); } catch (_) { /* 略過 */ } }
   b.projects[pid] = { folder, file: name, hash, last: Date.now() };
   return { pid, file: name, folder };
 }
-// 備份所有有變動的專案
-function makeBackup(opts = {}) {
-  const b = bk();
-  if (!b.dir) throw new Error('還沒選備份資料夾');
-  fs.mkdirSync(b.dir, { recursive: true });
-  const out = { made: [], skipped: 0 };
-  let firstErr = null;
-  for (const m of projects.list()) {
-    if (opts.only && m.id !== opts.only) continue;
-    try { const r = backupProject(m.id, !!opts.force); if (r && r.skipped) out.skipped++; else if (r) out.made.push(r); }
-    catch (e) { firstErr = firstErr || e; }
-  }
-  if (!opts.only) { try { backupTeaching(b); } catch (e) { firstErr = firstErr || e; } try { backupIdeas(b); } catch (e) { firstErr = firstErr || e; } }
-  b.last = Date.now(); b.lastError = firstErr ? String(firstErr.message || firstErr).slice(0, 300) : ''; saveConf();
-  if (firstErr && !out.made.length) throw firstErr;
-  return out;
-}
+const { makeBackup, backupIfDue } = createBackupService({
+  settings: bk, save: saveConf, list: projects.list, backupProject, backupTeaching, backupIdeas, purgeTrash,
+});
+
 // 教學（學期、課程、每週安排）：備份資料夾/教學/教學 日期.json，有改才多存一份
 const TEACH = () => path.join(DATA, 'teaching.json');
 const IDEAS = () => path.join(DATA, 'ideas.json');
 function backupIdeas(b) {
   const t = readJSON(IDEAS()); if (!t || !(t.ideas || []).length) return;
-  const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
+  const hash = digest(t);
   if (b.ideaHash === hash) return;
   const dir = path.join(b.dir, '點子'); fs.mkdirSync(dir, { recursive: true });
-  writeJSON(path.join(dir, `點子 ${stampNow()}.json`), { kind: 'javis-ideas', exportedAt: new Date().toISOString(), ideas: t });
+  writeSnapshot(dir, `點子 ${stampNow()}`, { kind: 'javis-ideas', exportedAt: new Date().toISOString(), ideas: t });
   b.ideaHash = hash;
   const old = fs.readdirSync(dir).filter(f => /^點子 .+\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t);
   old.slice(b.keep || 30).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
@@ -230,23 +209,13 @@ function restoreTeachFiles() {
 function backupTeaching(b) {
   try { mirrorTeachFiles(b); } catch (_) { /* 略過 */ }
   const t = readJSON(TEACH()); if (!t) return;
-  const hash = crypto.createHash('sha1').update(JSON.stringify(t)).digest('hex');
+  const hash = digest(t);
   if (b.teachHash === hash) return;
   const dir = path.join(b.dir, '教學'); fs.mkdirSync(dir, { recursive: true });
-  writeJSON(path.join(dir, `教學 ${stampNow()}.json`), { kind: 'paper-javis-teaching', exportedAt: new Date().toISOString(), teaching: t });
+  writeSnapshot(dir, `教學 ${stampNow()}`, { kind: 'paper-javis-teaching', exportedAt: new Date().toISOString(), teaching: t });
   b.teachHash = hash;
   const old = fs.readdirSync(dir).filter(f => /^教學 .+\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t);
   old.slice(b.keep || 30).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
-}
-function backupIfDue() {
-  const b = bk();
-  purgeTrash();
-  if (!b.enabled || !b.dir) return;
-  const ps = projects.list();
-  if (!ps.length) return;
-  // 每天一次；新專案（或剛升級到分專案備份）不用等，下一次檢查就先備份
-  if (Date.now() - (b.last || 0) < BK_DAY && ps.every(m => b.projects[m.id])) return;
-  try { makeBackup(); } catch (e) { b.lastError = String(e.message || e).slice(0, 300); saveConf(); }
 }
 function backupStatus() {
   const b = bk(), s = suggestBackupDir();
@@ -1398,17 +1367,9 @@ async function handle(req, res) {
     }
     if (m === 'POST' && p[2] === 'set') {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      const b = bk();
-      if (body.dir !== undefined) {
-        const d = String(body.dir || '');
-        if (!path.isAbsolute(d)) return err(res, 400, '資料夾路徑不正確');
-        try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); } catch (e) { return err(res, 400, '這個資料夾無法寫入：' + e.message); }
-        b.dir = d;
-      }
-      if (body.enabled !== undefined) b.enabled = !!body.enabled;
-      if (body.keep !== undefined) b.keep = Math.max(3, Math.min(365, Number(body.keep) || 30));
-      if (body.bookPdfs !== undefined) b.bookPdfs = !!body.bookPdfs;
-      saveConf();
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return err(res, 400, '格式錯誤');
+      let b;
+      try { b = updateBackup(body); } catch (e) { return err(res, 400, e.message); }
       if (b.enabled && b.dir && (!b.last || body.dir !== undefined)) { try { makeBackup(); } catch (e) { b.lastError = String(e.message || e); saveConf(); } }
       return sendJSON(res, backupStatus());
     }

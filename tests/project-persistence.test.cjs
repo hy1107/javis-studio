@@ -175,3 +175,27 @@ test('專案路徑決定 ID，保留自訂欄位並提供首頁統計', async ()
   await request('DELETE', url + '/refs/r1');
   assert.deepEqual((await request('GET', url)).refs, {});
 });
+
+test('備份保留綜整變更、略過未變內容，並能讀回歷史版本', async () => {
+  const url = '/api/projects/history';
+  const dir = join(root, 'backups');
+  await request('PUT', url + '/meta', { name: '歷史記錄' });
+  const settings = await request('POST', '/api/backup/set', { dir, enabled: true, keep: 1 });
+  assert.equal(settings.keep, 3);
+  assert.equal(settings.lastError, '');
+  const history = '/api/backup/history/history';
+  const first = await request('GET', history);
+  assert.equal(first.files.length, 1);
+  await request('POST', '/api/backup/now', {});
+  assert.equal((await request('GET', history)).files.length, 1);
+  await request('PUT', url + '/synth/summary', { title: '研究比較' });
+  await request('POST', '/api/backup/now', {});
+  const updated = await request('GET', history);
+  assert.equal(updated.files.length, 2);
+  const added = updated.files.find(item => item.file !== first.files[0].file);
+  const snapshot = await request('GET', '/api/backup/file/history/' + encodeURIComponent(added.file));
+  assert.equal(snapshot.schema, 'paper-javis-project-backup/v1');
+  assert.equal(snapshot.synth.summary.title, '研究比較');
+  await request('POST', '/api/backup/set', { dir: 'relative' }, 400);
+  assert.equal((await request('GET', '/api/backup')).dir, dir);
+});
