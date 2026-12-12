@@ -12,6 +12,7 @@
     "build:renderer": "vite build",
     "pretest": "npm run build:renderer",
     "test": "node --experimental-vm-modules --test",
+    "verify:migration": "node src/infrastructure/database/project-migration.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -464,6 +464,8 @@ node build/pack.cjs win32 x64        # → out/Javis Studio-win32-x64/
 node build/seticon.cjs "out/Javis Studio-win32-x64/Javis Studio.exe"
 ```
 
+使用 Node.js 24 執行 `npm run verify:migration -- /path/to/data/projects`，可在記憶體 SQLite 逐筆比對專案資訊、章節及文獻。演練只讀取來源，PDF、筆記與譯文留在原資料夾。
+
 不經 Electron 直接測試：`PJ_DATA=/tmp/pj node main.cjs 8765`，再打開 <http://127.0.0.1:8765/>。
 
 `.gitignore` 已排除 `data/`、設定檔和備份檔，論文資料不會被提交到這個儲存庫。
