@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
-const { join } = require('node:path');
+const { join, dirname } = require('node:path');
 const { readJSON, writeJSON, listDir } = require('./json-files.cjs');
 
 /** @typedef {'tabs' | 'refs'} Collection */
@@ -61,7 +61,16 @@ function createProjectRepository(root) {
     fs.rmSync(join(root, projectId, collection, id + '.json'), { force: true });
   }
 
-  return { list, load, saveMeta, saveItem, deleteItem };
+  /** @param {string} id */
+  function moveToTrash(id) {
+    const directory = join(root, id);
+    if (!fs.existsSync(directory)) return;
+    const trash = join(dirname(root), 'trash');
+    fs.mkdirSync(trash, { recursive: true });
+    fs.renameSync(directory, join(trash, id + '-' + Date.now()));
+  }
+
+  return { list, load, saveMeta, saveItem, deleteItem, moveToTrash };
 }
 
 module.exports = { createProjectRepository };

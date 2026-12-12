@@ -141,3 +141,37 @@ test('翻譯失敗三次後停止，自訂重試成功後不重翻已完成頁�
   assert.equal((await translate('start')).state, 'done');
   assert.equal(attempts, 4);
 });
+
+test('專案 API 拒絕無效 ID、錯誤 JSON 與非物件內容，原始資料保留', async () => {
+  const url = '/api/projects/validation';
+  await request('PUT', url + '/meta', { name: '原始資料' });
+  for (const invalid of [[], 'text', Buffer.from('null'), Buffer.from('{')]) {
+    const result = await request('PUT', url + '/meta', invalid, 400);
+    assert.equal(result.error, '格式錯誤');
+  }
+  await request('PUT', url + '/tabs/invalid.id', {}, 404);
+  await request('PUT', url + '/refs/a', [], 400);
+  await request('PUT', url + '/other/item', {}, 404);
+  const project = await request('GET', url);
+  assert.equal(project.meta.name, '原始資料');
+  assert.deepEqual(project.tabs, {});
+  assert.deepEqual(project.refs, {});
+});
+
+test('專案路徑決定 ID，保留自訂欄位並提供首頁統計', async () => {
+  const url = '/api/projects/stats-test';
+  const custom = { tags: ['研究'], nested: { enabled: true } };
+  await request('PUT', url + '/meta', { id: 'wrong', custom });
+  await request('PUT', url + '/tabs/t1', { nodes: [{ id: 'n1' }], custom });
+  await request('PUT', url + '/refs/r1', { id: 'wrong', custom });
+  const data = await request('GET', url + '/');
+  assert.deepEqual(data.meta, { id: 'stats-test', custom });
+  assert.deepEqual(data.refs.r1, { id: 'r1', custom });
+  assert.deepEqual(data.tabs.t1.custom, custom);
+  const list = await request('GET', '/api/projects?stats');
+  const { stats } = list.find(item => item.id === 'stats-test');
+  assert.equal(stats.nodes, 1);
+  assert.equal(stats.refs, 1);
+  await request('DELETE', url + '/refs/r1');
+  assert.deepEqual((await request('GET', url)).refs, {});
+});

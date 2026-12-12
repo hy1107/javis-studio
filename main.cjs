@@ -57,7 +57,8 @@ const CONF_FILE = path.join(CONF_DIR, 'config.json');
 let conf = (() => { try { return JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); } catch (_) { return {}; } })();
 delete conf.dataDir; // 這個版本不使用共用資料夾，固定用預設位置
 function saveConf() { try { fs.mkdirSync(CONF_DIR, { recursive: true }); fs.writeFileSync(CONF_FILE, JSON.stringify(conf, null, 1)); } catch (_) { /* 略過 */ } }
-const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const { ID_RE } = require('./src/server/validation.cjs');
+const { createProjectRoutes } = require('./src/server/modules/projects/routes.cjs');
 const MAX_BODY = 8 * 1024 * 1024;
 
 const claude = require('./src/infrastructure/ai/claude-cli.cjs');
@@ -68,6 +69,7 @@ const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/j
 
 const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.cjs');
 const projects = createProjectRepository(PROJ);
+const projectRoutes = createProjectRoutes(projects, homeList);
 
 // ---------------- 自動備份（每個專案一個資料夾） ----------------
 // 備份資料夾/
@@ -1073,7 +1075,9 @@ async function handlePapers(req, res, p, m, u) {
 
 // ---------------- HTTP ----------------
 function sendJSON(res, obj, code = 200) {
-  const b = Buffer.from(JSON.stringify(obj), 'utf8');
+  return sendJSONBytes(res, Buffer.from(JSON.stringify(obj), 'utf8'), code);
+}
+function sendJSONBytes(res, b, code) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
   res.end(b);
 }
@@ -1109,17 +1113,11 @@ async function handle(req, res) {
   if (m !== 'GET' && !originOk(req)) return err(res, 403, '不接受來自其他網站的請求');
   if (p[0] !== 'api') return m === 'GET' ? serveStatic(res, p.join('/')) : err(res, 404, '找不到');
 
-  if (m === 'GET' && p.length === 2 && p[1] === 'projects') return sendJSON(res, u.searchParams.has('stats') ? homeList() : projects.list());
   if (p[1] === 'trash') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, trashList().map(t => ({ ...t, expiresAt: t.deletedAt + TRASH_DAYS * 864e5 })));
     if (m === 'POST' && p.length === 4 && p[3] === 'restore') {
       try { return sendJSON(res, { pid: restoreTrash(p[2]) }); } catch (e) { return err(res, 400, e.message); }
     }
-  }
-  if (m === 'GET' && p.length === 3 && p[1] === 'projects' && ID_RE.test(p[2])) {
-    const project = projects.load(p[2]);
-    if (!project) return err(res, 404, '沒有這個專案');
-    return sendJSON(res, project);
   }
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
@@ -1204,6 +1202,16 @@ async function handle(req, res) {
       if (m === 'PUT') { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } writeJSON(path.join(SD, p[4] + '.json'), { ...body, id: p[4] }); return sendJSON(res, { ok: true }); }
       if (m === 'DELETE') { fs.rmSync(path.join(SD, p[4] + '.json'), { force: true }); return sendJSON(res, { ok: true }); }
     }
+  }
+  if (p[1] === 'projects' && ['GET', 'PUT', 'DELETE'].includes(m)) {
+    // 沿用原本的請求大小限制與 JSON 錯誤訊息。
+    let body;
+    if (m === 'PUT') {
+      try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+    }
+    const url = '/' + p.map(encodeURIComponent).join('/') + u.search;
+    const response = await projectRoutes.request(url, { method: m }, { body });
+    return sendJSONBytes(res, Buffer.from(await response.arrayBuffer()), response.status);
   }
   // 寫作 Skill：存在 data/skills，每個一個檔案
   if (p[1] === 'skills') {
@@ -1429,29 +1437,6 @@ async function handle(req, res) {
   if (m === 'GET' && p[1] === 'info') return sendJSON(res, { app: IS_ELECTRON ? 'desktop' : 'node', dataDir: DATA, canReveal: IS_ELECTRON });
   if (m === 'POST' && p[1] === 'reveal') { if (IS_ELECTRON) { fs.mkdirSync(DATA, { recursive: true }); electron.shell.openPath(DATA); } return sendJSON(res, { ok: true }); }
 
-  if (m === 'PUT') {
-    let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return err(res, 400, '格式錯誤');
-    if (p.length === 4 && p[1] === 'projects' && ID_RE.test(p[2]) && p[3] === 'meta') {
-      projects.saveMeta(p[2], body);
-      return sendJSON(res, { ok: true });
-    }
-    if (p.length === 5 && p[1] === 'projects' && ID_RE.test(p[2]) && ['tabs', 'refs'].includes(p[3]) && ID_RE.test(p[4])) {
-      if (!projects.saveItem(p[2], p[3], p[4], body)) return err(res, 404, '沒有這個專案');
-      return sendJSON(res, { ok: true });
-    }
-  }
-  if (m === 'DELETE') {
-    if (p.length === 3 && p[1] === 'projects' && ID_RE.test(p[2])) {
-      const d = path.join(PROJ, p[2]);
-      if (fs.existsSync(d)) { const trash = path.join(DATA, 'trash'); fs.mkdirSync(trash, { recursive: true }); fs.renameSync(d, path.join(trash, `${p[2]}-${Date.now()}`)); }
-      return sendJSON(res, { ok: true });
-    }
-    if (p.length === 5 && p[1] === 'projects' && ID_RE.test(p[2]) && ['tabs', 'refs'].includes(p[3]) && ID_RE.test(p[4])) {
-      projects.deleteItem(p[2], p[3], p[4]);
-      return sendJSON(res, { ok: true });
-    }
-  }
   if (m === 'POST' && p.length === 2 && p[1] === 'claude') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     const prompt = String(body.prompt || '');
