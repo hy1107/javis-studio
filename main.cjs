@@ -60,7 +60,8 @@ function saveConf() { try { fs.mkdirSync(CONF_DIR, { recursive: true }); fs.writ
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BODY = 8 * 1024 * 1024;
 
-const { MODES, MODELS, loginShellPath, claudeStatus, runClaude } = require('./src/infrastructure/ai/claude-cli.cjs');
+const claude = require('./src/infrastructure/ai/claude-cli.cjs');
+const { MODES, MODELS, loginShellPath, claudeStatus } = claude;
 
 // ---------------- 檔案存放 ----------------
 const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.cjs');
@@ -366,7 +367,7 @@ function paperSummary(pid, rid) {
   const hasPdf = fs.existsSync(path.join(paperDir(pid, rid), 'original.pdf'));
   const done = pagesDone(pid, rid);
   const t = p.trans || {};
-  const busy = queue.some(q => q.pid === pid && q.rid === rid) || running.some(q => q.pid === pid && q.rid === rid);
+  const busy = translations.has(pid, rid);
   return { rid, pages: p.pages || 0, hasPdf, status: p.status || 'unread', lastPage: p.lastPage || 1, addedAt: p.addedAt || 0, source: p.source || '',
     trans: { state: busy ? 'running' : (t.state === 'running' ? 'paused' : t.state || 'none'), done: done.length, failed: Object.keys(t.failed || {}).filter(n => (t.failed[n] || 0) >= 3).map(Number), error: t.error || '', model: t.model || '',
       range: t.range || { mode: 'all' }, stopAt: t.stopAt || 0, target: targetPages(p).length, targetDone: (() => { const tg = new Set(targetPages(p)); return done.filter(n => tg.has(n)).length; })() },
@@ -479,12 +480,10 @@ async function fromUrl(u, depth = 0) {
 }
 
 // 翻譯工作佇列：一次最多同時翻 2 頁
-const queue = [], running = [];
-const MAX_PAR = 2;
-function cancelPaper(pid, rid) {
-  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].pid === pid && queue[i].rid === rid) queue.splice(i, 1);
-  running.filter(q => q.pid === pid && q.rid === rid).forEach(q => { q.cancel = true; });
-}
+const { createTranslationQueue } = require('./src/server/jobs/translation-queue.cjs');
+const translations = createTranslationQueue(translatePage, finishCheck);
+const cancelPaper = translations.cancel;
+
 function startTranslate(pid, rid, opts = {}) {
   const p = readPaper(pid, rid);
   if (!p || !fs.existsSync(path.join(paperDir(pid, rid), 'original.pdf'))) throw new Error('這篇還沒有 PDF');
@@ -497,30 +496,21 @@ function startTranslate(pid, rid, opts = {}) {
     const n = +opts.page;
     if (!(n >= 1 && n <= (p.pages || 0))) throw new Error('沒有這一頁');
     delete t.failed[n]; writePaper(pid, rid, p);
-    if (!queue.some(q => q.pid === pid && q.rid === rid && q.n === n) && !running.some(q => q.pid === pid && q.rid === rid && q.n === n)) queue.unshift({ pid, rid, n, explicit: true });
-    return pump();
+    return translations.prioritize({ pid, rid, n });
   }
   writePaper(pid, rid, p);
   cancelPaper(pid, rid);
   for (const n of targetPages(p)) {
     if (done.has(n) || (t.failed[n] || 0) >= 3) continue;
-    queue.push({ pid, rid, n });
+    translations.enqueue({ pid, rid, n });
   }
-  pump();
+  if (!translations.has(pid, rid)) finishCheck({ pid, rid });
 }
 function pausePaper(pid, rid) {
   cancelPaper(pid, rid);
   const p = readPaper(pid, rid); if (p) { p.trans = { ...(p.trans || {}), state: 'paused' }; writePaper(pid, rid, p); }
 }
-function pump() {
-  while (running.length < MAX_PAR && queue.length) {
-    const job = queue.shift();
-    running.push(job);
-    translatePage(job).catch(() => {}).finally(() => { running.splice(running.indexOf(job), 1); finishCheck(job); pump(); });
-  }
-}
 function finishCheck(job) {
-  if (queue.some(q => q.pid === job.pid && q.rid === job.rid) || running.some(q => q.pid === job.pid && q.rid === job.rid)) return;
   const p = readPaper(job.pid, job.rid); if (!p || !p.trans || p.trans.state !== 'running') return;
   const done = new Set(pagesDone(job.pid, job.rid));
   p.trans.state = targetPages(p).every(n => done.has(n)) ? 'done' : 'partial';
@@ -571,8 +561,9 @@ async function translatePage(job) {
   if (!p || job.cancel) return;
   let data;
   try { data = await extractPage(path.join(paperDir(pid, rid), 'original.pdf'), n); } catch (e) { return failPage(job, '讀不出第 ' + n + ' 頁：' + e.message, true); }
+  if (job.cancel) return;
   let out = '', error = '';
-  await runClaude(transPrompt(p, n), 'read', (p.trans && p.trans.model) || '', ev => {
+  await claude.runClaude(transPrompt(p, n), 'read', (p.trans && p.trans.model) || '', ev => {
     if (ev.t === 'done') out = ev.text; else if (ev.t === 'error') error = ev.message;
   }, () => !!job.cancel, true, [{ name: 'page.pdf', data }]);
   if (job.cancel) return;
@@ -594,8 +585,7 @@ async function translatePage(job) {
   const cur = readPaper(pid, rid);
   if (cur && cur.trans && cur.trans.range && cur.trans.range.mode === 'body' && refStart && (!cur.trans.stopAt || n < cur.trans.stopAt)) {
     cur.trans.stopAt = n; writePaper(pid, rid, cur);
-    for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (q.pid === pid && q.rid === rid && q.n > n && !q.explicit) queue.splice(i, 1); }
-    running.forEach(q => { if (q.pid === pid && q.rid === rid && q.n > n && !q.explicit) q.cancel = true; });
+    translations.cancel(pid, rid, n);
   }
   if (n === 1 && j.meta && typeof j.meta === 'object') {
     const q = readPaper(pid, rid);
@@ -603,12 +593,13 @@ async function translatePage(job) {
   }
 }
 function failPage(job, msg, fatal) {
+  if (job.cancel) return;
   const p = readPaper(job.pid, job.rid); if (!p) return;
   const t = p.trans = p.trans || {}; t.failed = t.failed || {};
   t.failed[job.n] = fatal ? 3 : (t.failed[job.n] || 0) + 1;
   t.lastPageError = String(msg).slice(0, 300);
   writePaper(job.pid, job.rid, p);
-  if (t.failed[job.n] < 3 && t.state === 'running' && (job.explicit || targetPages(p).includes(job.n))) queue.push({ pid: job.pid, rid: job.rid, n: job.n, explicit: job.explicit }); // 排到最後再試
+  if (t.failed[job.n] < 3 && t.state === 'running' && (job.explicit || targetPages(p).includes(job.n))) translations.enqueue({ pid: job.pid, rid: job.rid, n: job.n, explicit: job.explicit }); // 排到最後再試
 }
 // 重新打開 app 時，把翻譯到一半的論文接著翻
 function resumeTranslations() {
@@ -1477,7 +1468,7 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
     let gone = false;
     res.on('close', () => { if (!res.writableEnded) gone = true; });
-    await runClaude(prompt, mode, model, ev => { if (!gone) res.write(JSON.stringify(ev) + '\n'); }, () => gone, true, files);
+    await claude.runClaude(prompt, mode, model, ev => { if (!gone) res.write(JSON.stringify(ev) + '\n'); }, () => gone, true, files);
     return res.end();
   }
   return err(res, 404, '找不到');

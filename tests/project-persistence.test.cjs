@@ -105,3 +105,39 @@ test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () 
   const original = join(process.env.PJ_DATA, 'projects/research/papers/article/original.pdf');
   assert.deepEqual(readFileSync(original), bytes);
 });
+
+test('翻譯失敗三次後停止，自訂重試成功後不重翻已完成頁面', async t => {
+  const { PDFDocument } = require('pdf-lib');
+  const { setImmediate: nextTurn } = require('node:timers/promises');
+  const claude = require('../src/infrastructure/ai/claude-cli.cjs');
+  let attempts = 0;
+  t.mock.method(claude, 'runClaude', async (prompt, mode, model, emit) => {
+    attempts++;
+    const text = attempts <= 3 ? 'invalid' : JSON.stringify({ blocks: [{ k: 'p', zh: '譯文' }] });
+    emit({ t: 'done', text });
+  });
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const project = '/api/projects/translation';
+  const paper = project + '/papers/example';
+  await request('PUT', project + '/meta', { name: '翻譯' });
+  await request('POST', paper + '/pdf', Buffer.from(await doc.save()));
+
+  async function translate(action) {
+    let summary = await request('POST', paper + '/translate', { action });
+    const deadline = Date.now() + 5000;
+    while (summary.trans.state === 'running' && Date.now() < deadline) {
+      await nextTurn();
+      summary = await request('GET', paper);
+    }
+    return summary.trans;
+  }
+
+  const first = await translate('start');
+  assert.equal(first.state, 'partial');
+  assert.deepEqual(first.failed, [1]);
+  assert.equal(attempts, 3);
+  assert.equal((await translate('retry')).state, 'done');
+  assert.equal((await translate('start')).state, 'done');
+  assert.equal(attempts, 4);
+});
