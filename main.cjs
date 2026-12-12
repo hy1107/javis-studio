@@ -7,7 +7,6 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
-const { spawn, execFile } = require('child_process');
 
 const IS_ELECTRON = !!process.versions.electron;
 const electron = IS_ELECTRON ? require('electron') : null;
@@ -61,160 +60,13 @@ function saveConf() { try { fs.mkdirSync(CONF_DIR, { recursive: true }); fs.writ
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BODY = 8 * 1024 * 1024;
 
-const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-  '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
-const MODES = { text: { tools: '', allow: null, timeout: 300 }, long: { tools: '', allow: null, timeout: 600 }, research: { tools: 'WebSearch,WebFetch', allow: 'WebSearch,WebFetch', timeout: 900 },
-  // 翻譯：只能讀工作資料夾裡那一頁 PDF
-  read: { tools: 'Read', allow: 'Read', timeout: 420 } };
-const DENY = 'Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit,Read,Glob,Grep,Agent,Task';
-const MODELS = new Set(['', 'sonnet', 'opus', 'haiku']);
+const { MODES, MODELS, loginShellPath, claudeStatus, runClaude } = require('./src/infrastructure/ai/claude-cli.cjs');
 
 // ---------------- 檔案存放 ----------------
 const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.cjs');
 
 const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.cjs');
 const projects = createProjectRepository(PROJ);
-
-// ---------------- 找到 Claude Code ----------------
-let shellPath = null;
-function loginShellPath() {
-  // 從 Dock 打開的 app 拿到的 PATH 很短，向使用者的登入 shell 要完整的 PATH，才找得到 claude 和 node
-  if (shellPath !== null || process.platform === 'win32') return Promise.resolve(shellPath || '');
-  return new Promise(res => {
-    const sh = process.env.SHELL || '/bin/zsh';
-    execFile(sh, ['-ilc', 'printf "__PJPATH__%s__PJEND__" "$PATH"'], { timeout: 8000 }, (err, out) => {
-      const m = /__PJPATH__(.*)__PJEND__/s.exec(out || '');
-      shellPath = m ? m[1] : '';
-      res(shellPath);
-    });
-  });
-}
-function envWithPath() {
-  const home = os.homedir();
-  const extra = process.platform === 'win32'
-    ? [path.join(home, '.local', 'bin'), path.join(process.env.APPDATA || '', 'npm'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links')]
-    : [path.join(home, '.local/bin'), path.join(home, '.claude/local'), '/opt/homebrew/bin', '/usr/local/bin'];
-  const parts = [...(shellPath ? shellPath.split(path.delimiter) : []), ...extra, ...(process.env.PATH || '').split(path.delimiter)];
-  return { ...process.env, PATH: [...new Set(parts.filter(Boolean))].join(path.delimiter) };
-}
-function which(cmd, env) {
-  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
-  for (const dir of (env.PATH || '').split(path.delimiter)) {
-    for (const e of exts) {
-      const p = path.join(dir, cmd + e);
-      try { if (fs.statSync(p).isFile()) return p; } catch (_) { /* 沒有 */ }
-    }
-  }
-  return null;
-}
-async function claudeExe() {
-  if (process.env.PJ_CLAUDE) return process.env.PJ_CLAUDE;
-  await loginShellPath();
-  return which('claude', envWithPath());
-}
-function spawnClaude(exe, args, opts) {
-  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe)) {
-    // npm 裝的 claude.cmd：優先直接用 node 執行它背後的 cli.js，避免 cmd.exe 的引號問題
-    const cli = path.join(path.dirname(exe), 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
-    if (fs.existsSync(cli)) {
-      const node = which('node', opts.env || process.env);
-      if (node) return spawn(node, [cli, ...args], { ...opts, windowsHide: true });
-      return spawn(process.execPath, [cli, ...args], { ...opts, env: { ...(opts.env || process.env), ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true });
-    }
-    const q = s => '"' + String(s).replace(/"/g, '""') + '"';
-    return spawn('cmd.exe', ['/d', '/s', '/c', '"' + [exe, ...args].map(q).join(' ') + '"'], { ...opts, windowsHide: true, windowsVerbatimArguments: true });
-  }
-  return spawn(exe, args, { ...opts, windowsHide: true });
-}
-let statusCache = { t: 0, v: null };
-async function claudeStatus(force) {
-  if (!force && statusCache.v && Date.now() - statusCache.t < 60000) return statusCache.v;
-  const exe = await claudeExe();
-  const st = { found: false, version: '', path: exe || '' };
-  if (exe) {
-    st.version = await new Promise(res => {
-      let out = '';
-      const p = spawnClaude(exe, ['--version'], { env: envWithPath() });
-      const timer = setTimeout(() => p.kill(), 20000);
-      p.stdout.on('data', d => { out += d; });
-      p.stderr.on('data', d => { out += d; });
-      p.on('error', () => { clearTimeout(timer); res(''); });
-      p.on('close', code => { clearTimeout(timer); res(code === 0 ? out.trim().split(/\r?\n/)[0] : ''); });
-    });
-    st.found = !!st.version;
-  }
-  statusCache = { t: Date.now(), v: st };
-  return st;
-}
-function claudeArgs(mode, model, useTools) {
-  const m = MODES[mode];
-  const a = [...BASE_ARGS];
-  if (useTools) a.push('--tools', m.tools);
-  if (m.allow) a.push('--allowedTools', m.allow);
-  a.push('--disallowedTools', mode === 'read' ? DENY.split(',').filter(t => t !== 'Read').join(',') : DENY);
-  if (model) a.push('--model', model);
-  return a;
-}
-
-// 執行 claude -p，把過程轉成簡單事件：init / delta / tool / done / error
-async function runClaude(prompt, mode, model, emit, isGone, useTools = true, files = []) {
-  const exe = await claudeExe();
-  if (!exe) return emit({ t: 'error', message: '找不到 Claude Code（claude 指令）。請先安裝並登入 Claude Code。' });
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pj-claude-')); // 空的工作資料夾，Claude 看不到你的其他檔案
-  const cleanup = () => { try { fs.rmSync(work, { recursive: true, force: true }); } catch (_) { /* 略過 */ } };
-  for (const f of files) fs.writeFileSync(path.join(work, f.name), f.data);
-  let proc;
-  try {
-    proc = spawnClaude(exe, claudeArgs(mode, model, useTools), { cwd: work, env: envWithPath() });
-  } catch (e) { cleanup(); return emit({ t: 'error', message: '無法啟動 Claude Code：' + e.message }); }
-  let buf = '', err = '', result = null, done = false;
-  const timer = setTimeout(() => proc.kill(), MODES[mode].timeout * 1000);
-  const watch = setInterval(() => { if (isGone()) proc.kill(); }, 500);
-  proc.stdin.on('error', () => {});
-  proc.stdin.end(prompt, 'utf8');
-  proc.stderr.on('data', d => { err = (err + d).slice(-4000); });
-  proc.stdout.setEncoding('utf8');
-  proc.stdout.on('data', chunk => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-      if (!line) continue;
-      let ev; try { ev = JSON.parse(line); } catch (_) { continue; }
-      if (ev.type === 'stream_event') {
-        const d = (ev.event || {}).delta || {};
-        if (d.type === 'text_delta' && d.text) emit({ t: 'delta', text: d.text });
-      } else if (ev.type === 'assistant') {
-        for (const c of ((ev.message || {}).content || [])) {
-          if (c.type === 'tool_use') { const inp = c.input || {}; emit({ t: 'tool', name: c.name || '', detail: String(inp.query || inp.url || '').slice(0, 200) }); }
-        }
-      } else if (ev.type === 'system' && ev.subtype === 'init') emit({ t: 'init', model: ev.model || '' });
-      else if (ev.type === 'result') result = ev;
-    }
-  });
-  return new Promise(resolve => {
-    const finish = (fn) => { if (done) return; done = true; clearTimeout(timer); clearInterval(watch); cleanup(); fn && fn(); resolve(); };
-    proc.on('error', e => finish(() => emit({ t: 'error', message: '無法啟動 Claude Code：' + e.message })));
-    proc.on('close', () => {
-      if (isGone()) return finish();
-      if (!result) {
-        if (useTools && /unknown option/i.test(err) && /--tools/.test(err)) {
-          // 舊版 Claude Code 不認得 --tools：改成只用 allowed/disallowed 限制再試一次
-          done = true; clearTimeout(timer); clearInterval(watch); cleanup();
-          return runClaude(prompt, mode, model, emit, isGone, false, files).then(resolve);
-        }
-        return finish(() => emit({ t: 'error', message: 'Claude Code 沒有回傳結果。' + (err.trim() ? '\n' + err.trim().slice(-400) : '') }));
-      }
-      if (result.is_error || (result.subtype && result.subtype !== 'success')) {
-        let msg = String(result.result || result.terminal_reason || result.subtype);
-        if (/limit/i.test(msg)) msg += '（用量到上限了，等額度恢復後再試）';
-        if (/auth|log ?in/i.test(msg)) msg += '（請先打開「終端機」執行 claude 並登入）';
-        return finish(() => emit({ t: 'error', message: msg }));
-      }
-      finish(() => emit({ t: 'done', text: result.result || '' }));
-    });
-  });
-}
 
 // ---------------- 自動備份（每個專案一個資料夾） ----------------
 // 備份資料夾/
@@ -1612,7 +1464,7 @@ async function handle(req, res) {
   if (m === 'POST' && p.length === 2 && p[1] === 'claude') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     const prompt = String(body.prompt || '');
-    const mode = MODES[body.mode] ? body.mode : 'text';
+    const mode = Object.hasOwn(MODES, body.mode) ? body.mode : 'text';
     const model = MODELS.has(body.model) ? body.model : '';
     if (!prompt.trim()) return err(res, 400, '沒有內容');
     // 截取的圖表：存成工作資料夾裡的 clip.png，讓 Claude 用 Read 讀圖
