@@ -1742,4 +1742,4 @@ if (IS_ELECTRON) {
   startServer(Number(process.argv[2]) || 8765).then(p => console.log('Javis Studio 伺服器：http://127.0.0.1:' + p + '\n資料：' + DATA));
 }
 
-module.exports = { startServer };
+module.exports = { startServer, handle };
