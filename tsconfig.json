@@ -4,9 +4,10 @@
     "module": "NodeNext",
     "allowJs": true,
     "checkJs": true,
+    "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.cjs", "src/**/*.ts"]
+  "include": ["src/**/*.cjs", "src/**/*.ts", "src/**/*.tsx"]
 }

@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+const { Readable } = require('node:stream');
+const { setTimeout: delay } = require('node:timers/promises');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+
+const web = path.resolve(__dirname, '../web');
+
+async function waitUntil(predicate) {
+  const deadline = Date.now() + 5000;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error('等待畫面或儲存逾時：' + predicate);
+    await delay(20);
+  }
+}
+
+test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀回儲存結果', {
+  skip: vm.SourceTextModule ? false : '使用 npm test 啟用 VM Modules',
+}, async t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'javis-renderer-'));
+  process.env.PJ_DATA = root;
+  process.env.PJ_CONF = root;
+  const { handle } = require('../main.cjs');
+  const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+  const dom = new JSDOM(html, {
+    url: 'http://127.0.0.1:8765/', runScripts: 'outside-only', pretendToBeVisual: true,
+  });
+  const { window } = dom;
+  t.after(() => {
+    window.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const errors = [];
+  window.addEventListener('error', event => errors.push(event.message));
+  // jsdom 缺少版面觀測與捲動，測試只檢查 DOM 操作與儲存結果。
+  window.IntersectionObserver = window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.CSS = { escape: String };
+  window.HTMLElement.prototype.scrollTo = () => {};
+  window.fetch = async (url, options = {}) => {
+    if (url.startsWith('/api/claude/status')) return Response.json({ found: false });
+    const req = Readable.from(options.body ? [Buffer.from(options.body)] : []);
+    Object.assign(req, { url, method: options.method || 'GET', headers: {} });
+    let response;
+    await handle(req, {
+      writeHead(code) { this.code = code; },
+      end(bytes) { response = new Response(bytes, { status: this.code }); },
+    });
+    return response;
+  };
+
+  const context = dom.getInternalVMContext();
+  let main;
+  for (const script of window.document.scripts) {
+    if (script.type === 'module') {
+      main = new vm.SourceTextModule(script.textContent, { context, identifier: path.join(web, 'index.html') });
+    } else {
+      vm.runInContext(script.textContent, context);
+    }
+  }
+  await main.link((specifier, from) => {
+    const identifier = path.resolve(path.dirname(from.identifier), specifier);
+    return new vm.SourceTextModule(fs.readFileSync(identifier, 'utf8'), { context, identifier });
+  });
+  await main.evaluate();
+  const find = selector => window.document.querySelector(selector);
+  await waitUntil(() => find('#stat').textContent.includes('已連線'));
+  find('#newProj').click();
+  find('#p-name').value = '畫布測試';
+  find('#pf').requestSubmit();
+  await waitUntil(() => find('[data-add="data"]') && find('#stat').textContent.includes('已儲存'));
+  const projects = await (await window.fetch('/api/projects')).json();
+  const project = projects.find(item => item.name === '畫布測試');
+  const tabFile = path.join(root, 'projects', project.id, 'tabs', project.tabs[0].id + '.json');
+  const count = () => JSON.parse(fs.readFileSync(tabFile, 'utf8')).nodes.length;
+  assert.equal(count(), 0);
+  find('[data-add="data"]').click();
+  await waitUntil(() => count() === 1 && !find('[data-tool="undo"]').disabled);
+  find('[data-tool="undo"]').click();
+  await waitUntil(() => count() === 0 && find('[data-tool="undo"]').disabled);
+  assert.deepEqual(errors, []);
+});

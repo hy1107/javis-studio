@@ -8,7 +8,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "test": "node --test",
+    "prepare": "npm run build:renderer",
+    "build:renderer": "vite build",
+    "pretest": "npm run build:renderer",
+    "test": "node --experimental-vm-modules --test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -20,9 +23,15 @@
   "devDependencies": {
     "@electron/packager": "^20.3.1",
     "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "electron": "^45.6.1",
+    "jsdom": "26.1.0",
     "pe-library": "^2.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "resedit": "^3.1.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
   }
 }

@@ -447,6 +447,7 @@ Javis Studio 備份/
 ```
 main.cjs          Electron 主程式＋本機伺服器（127.0.0.1:18765）、資料存放、Claude Code 呼叫、自動備份
 web/index.html    介面（主頁、畫布、文獻庫、閱讀器、匯入匯出）
+src/renderer/     React 畫布工具列，透過 Vite 編譯到 web/generated/
 web/vendor/       離線用的 pdf.js（顯示 PDF）與 KaTeX（顯示公式）
 build/pack.cjs    打包
 build/seticon.cjs 設定 Windows exe 的圖示與版本資訊
@@ -454,8 +455,10 @@ build/icon.icns   Mac 圖示；build/icon.ico Windows 圖示
 ```
 
 ```bash
-npm install                          # 執行時需要的 pdf-lib
-npm i -D @electron/packager resedit pe-library
+npm ci                               # 安裝鎖定版本並建置前端
+npm run build:renderer               # 修改 React 元件後重建
+npm run typecheck                    # 檢查新模組的型別
+npm test                             # 含暫存資料夾與 jsdom 整合測試
 node build/pack.cjs darwin arm64     # → out/Javis Studio-darwin-arm64/Javis Studio.app
 node build/pack.cjs win32 x64        # → out/Javis Studio-win32-x64/
 node build/seticon.cjs "out/Javis Studio-win32-x64/Javis Studio.exe"
