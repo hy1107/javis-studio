@@ -91,6 +91,37 @@ test('還原專案時保留同 ID 的新專案', async () => {
   assert.equal((await request('GET', url)).meta.name, '新版');
 });
 
+test('還原無衝突專案沿用原 ID，僅存在於 SQLite 的同 ID 專案也不會被覆蓋', async () => {
+  storage = require('../main.cjs').initializeStorage();
+  assert.equal(storage.status().mode, 'sqlite');
+  const url = '/api/projects/restore_same';
+  await request('PUT', url + '/meta', { name: '原專案' });
+  await request('PUT', url + '/tabs/t1', { nodes: [{ text: '章節一' }] });
+  await request('DELETE', url);
+
+  const trash1 = await request('GET', '/api/trash');
+  const entry1 = trash1.find(item => item.pid === 'restore_same');
+  assert.ok(entry1);
+  const restored1 = await request('POST', '/api/trash/' + entry1.id + '/restore');
+  assert.equal(restored1.pid, 'restore_same');
+  const back = await request('GET', url);
+  assert.equal(back.meta.name, '原專案');
+  assert.equal(back.tabs.t1.nodes[0].text, '章節一');
+
+  // 再次刪除，重建同名專案後移除其 JSON 資料夾（僅保留 SQLite），還原仍應避開同 ID
+  await request('DELETE', url);
+  const trash2 = await request('GET', '/api/trash');
+  const entry2 = trash2.find(item => item.pid === 'restore_same');
+  assert.ok(entry2);
+  await request('PUT', url + '/meta', { name: '僅存 SQLite 的新專案' });
+  rmSync(join(process.env.PJ_DATA, 'projects/restore_same'), { recursive: true, force: true });
+
+  const restored2 = await request('POST', '/api/trash/' + entry2.id + '/restore');
+  assert.notEqual(restored2.pid, 'restore_same');
+  assert.equal((await request('GET', url)).meta.name, '僅存 SQLite 的新專案');
+  assert.equal((await request('GET', '/api/projects/' + restored2.pid)).meta.name, '原專案');
+});
+
 test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () => {
   const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();

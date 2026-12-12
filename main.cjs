@@ -302,19 +302,21 @@ function restoreTrash(id) {
   const t = trashList().find(x => x.id === id);
   if (!t) throw new Error('找不到這個專案');
   let pid = t.pid;
-  if (!ID_RE.test(pid) || fs.existsSync(path.join(PROJ, pid))) pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (!ID_RE.test(pid) || projects.exists(pid) || fs.existsSync(path.join(PROJ, pid))) {
+    pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
   const source = path.join(TRASH, id);
   const destination = path.join(PROJ, pid);
   fs.renameSync(source, destination);
   try {
     const meta = readJSON(path.join(destination, 'meta.json'));
     if (!meta) throw new Error('專案資料讀取失敗');
-    projects.saveMeta(pid, { ...meta, updatedAt: Date.now() });
+    writeJSON(path.join(destination, 'meta.json'), { ...meta, id: pid, updatedAt: Date.now() });
+    storage?.importProject(pid);
   } catch (error) {
     fs.renameSync(destination, source);
     throw error;
   }
-  storage?.refresh();
   return pid;
 }
 

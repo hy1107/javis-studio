@@ -1,15 +1,29 @@
 'use strict';
 
+const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 const { join, dirname } = require('node:path');
-const { refreshIndex } = require('./project-migration.cjs');
+const { openAndSync, importProjectFromDisk } = require('./project-migration.cjs');
 const { createProjectRepository } = require('../storage/project-repository.cjs');
 
 /** @typedef {ReturnType<typeof createProjectRepository>} Repository */
 
 /**
+ * @param {string} filePath
+ * @returns {number | null}
+ */
+function fileMtime(filePath) {
+  try {
+    return fs.statSync(filePath).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Stage SQL first, then mirror the change to JSON before COMMIT.
- * If the process exits between those steps, reconcile the mirror on startup.
+ * If the process exits between those steps, reconcile the newer JSON on startup.
+ * Missing JSON mirror files never trigger silent deletion in SQLite.
  * @param {string} root
  */
 function openProjects(root) {
@@ -33,11 +47,27 @@ function openProjects(root) {
 
   function refresh() {
     if (!db) return;
-    try { refreshIndex(root, db); } catch (error) { fallback(error); }
+    try {
+      const result = openAndSync(root, db);
+      warning = result.warnings.join('；');
+    } catch (error) {
+      fallback(error);
+    }
+  }
+
+  /** @param {string} pid */
+  function importProject(pid) {
+    if (!db) return;
+    try {
+      importProjectFromDisk(root, db, pid);
+    } catch (error) {
+      fallback(error);
+    }
   }
 
   if (process.env.PJ_STORAGE !== 'json') {
     try {
+      fs.mkdirSync(dirname(root), { recursive: true });
       db = new DatabaseSync(join(dirname(root), 'projects.sqlite'));
       refresh();
     } catch (error) { fallback(error); }
@@ -55,24 +85,56 @@ function openProjects(root) {
     return recovery();
   }
 
-  /** @param {() => void} mirror @param {string} sql @param {...string} values */
-  function update(mirror, sql, ...values) {
+  /**
+   * @param {() => void} mirror
+   * @param {(connection: DatabaseSync) => void} stage
+   * @param {(connection: DatabaseSync) => void} [afterMirror]
+   */
+  function update(mirror, stage, afterMirror) {
     if (!db) return mirror();
     const connection = db;
     try {
-      connection.exec('BEGIN IMMEDIATE');
-      connection.prepare(sql).run(...values);
+      connection.exec('PRAGMA foreign_keys = ON; BEGIN IMMEDIATE');
+      stage(connection);
     } catch (error) {
+      if (connection.isTransaction) {
+        try { connection.exec('ROLLBACK'); } catch { /* ignore */ }
+      }
       fallback(error);
       return mirror();
     }
     try {
       mirror();
     } catch (error) {
-      connection.exec('ROLLBACK');
+      if (connection.isTransaction) {
+        try { connection.exec('ROLLBACK'); } catch { /* ignore */ }
+      }
       throw error;
     }
-    try { connection.exec('COMMIT'); } catch (error) { fallback(error); }
+    try {
+      if (afterMirror) afterMirror(connection);
+      connection.exec('COMMIT');
+    } catch (error) {
+      if (connection.isTransaction) {
+        try { connection.exec('ROLLBACK'); } catch { /* ignore */ }
+      }
+      fallback(error);
+    }
+  }
+
+  /**
+   * @param {DatabaseSync} connection
+   * @param {string} pid
+   * @param {'meta' | 'tabs' | 'refs'} collection
+   * @param {string} id
+   * @param {string} filePath
+   */
+  function recordMirror(connection, pid, collection, id, filePath) {
+    const mtime = fileMtime(filePath);
+    if (mtime === null) return;
+    connection.prepare(
+      'INSERT INTO mirror_state (project_id, collection, id, mtime_ms) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, collection, id) DO UPDATE SET mtime_ms=excluded.mtime_ms'
+    ).run(pid, collection, id, mtime);
   }
 
   /** @param {'tabs'|'refs'} collection */
@@ -109,24 +171,50 @@ function openProjects(root) {
       return meta ? { meta, tabs: repository.items(id, 'tabs'), refs: repository.items(id, 'refs') } : null;
     },
     saveMeta(id, meta) {
-      update(() => files.saveMeta(id, meta), 'INSERT INTO projects VALUES (?,?) ON CONFLICT(id) DO UPDATE SET meta=excluded.meta',
-        id, JSON.stringify({ ...meta, id }));
+      const payload = JSON.stringify({ ...meta, id });
+      update(
+        () => files.saveMeta(id, meta),
+        c => c.prepare('INSERT INTO projects VALUES (?,?) ON CONFLICT(id) DO UPDATE SET meta=excluded.meta').run(id, payload),
+        c => recordMirror(c, id, 'meta', id, join(root, id, 'meta.json')),
+      );
     },
     saveItem(pid, collection, id, item) {
-      if (!files.exists(pid)) return false;
-      update(() => {
-        if (!files.saveItem(pid, collection, id, item)) throw new Error('專案已移除');
-      }, 'INSERT OR REPLACE INTO ' + table(collection) + ' VALUES (?,?,?)', pid, id, JSON.stringify({ ...item, id }));
+      if (!repository.exists(pid)) return false;
+      const metaForHeal = !files.exists(pid) ? repository.getMeta(pid) : null;
+      const payload = JSON.stringify({ ...item, id });
+      update(
+        () => {
+          if (!files.exists(pid) && metaForHeal) files.saveMeta(pid, metaForHeal);
+          if (!files.saveItem(pid, collection, id, item)) throw new Error('專案已移除');
+        },
+        c => c.prepare('INSERT OR REPLACE INTO ' + table(collection) + ' VALUES (?,?,?)').run(pid, id, payload),
+        c => {
+          if (metaForHeal) recordMirror(c, pid, 'meta', pid, join(root, pid, 'meta.json'));
+          recordMirror(c, pid, collection, id, join(root, pid, collection, id + '.json'));
+        },
+      );
       return true;
     },
     deleteItem(pid, collection, id) {
-      update(() => files.deleteItem(pid, collection, id), 'DELETE FROM ' + table(collection) + ' WHERE project_id=? AND id=?', pid, id);
+      update(
+        () => files.deleteItem(pid, collection, id),
+        c => {
+          c.prepare('DELETE FROM ' + table(collection) + ' WHERE project_id=? AND id=?').run(pid, id);
+          c.prepare('DELETE FROM mirror_state WHERE project_id=? AND collection=? AND id=?').run(pid, collection, id);
+        },
+      );
     },
     moveToTrash(id) {
-      update(() => files.moveToTrash(id), 'DELETE FROM projects WHERE id=?', id);
+      update(
+        () => files.moveToTrash(id),
+        c => {
+          c.prepare('DELETE FROM projects WHERE id=?').run(id);
+          c.prepare('DELETE FROM mirror_state WHERE project_id=?').run(id);
+        },
+      );
     },
   };
-  return { repository, refresh, close, status: () => ({ mode: db ? 'sqlite' : 'json', warning }) };
+  return { repository, refresh, importProject, close, status: () => ({ mode: db ? 'sqlite' : 'json', warning }) };
 }
 
 module.exports = { openProjects };
