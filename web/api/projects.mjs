@@ -1,0 +1,29 @@
+export async function apiJ(method, url, body) {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error || '伺服器錯誤 ' + response.status);
+  return result;
+}
+
+const projectUrl = id => '/api/projects/' + encodeURIComponent(id);
+const itemUrl = (pid, collection, id) => projectUrl(pid) + '/' + collection + '/' + encodeURIComponent(id);
+
+export const apiStore = {
+  mode: 'api',
+  list: () => apiJ('GET', '/api/projects'),
+  async load(pid) {
+    const project = await apiJ('GET', projectUrl(pid));
+    return { tabs: project.tabs || {}, refs: project.refs || {} };
+  },
+  saveMeta: meta => apiJ('PUT', projectUrl(meta.id) + '/meta', meta),
+  saveTab: (pid, tab) => apiJ('PUT', itemUrl(pid, 'tabs', tab.id), tab),
+  delTab: (pid, id) => apiJ('DELETE', itemUrl(pid, 'tabs', id)),
+  saveRef: (pid, ref) => apiJ('PUT', itemUrl(pid, 'refs', ref.id), ref),
+  delRef: (pid, id) => apiJ('DELETE', itemUrl(pid, 'refs', id)),
+  saveNotes: (pid, rid, highlights) => apiJ('PUT', itemUrl(pid, 'papers', rid) + '/notes', { highlights }),
+  delProject: pid => apiJ('DELETE', projectUrl(pid)),
+};

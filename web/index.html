@@ -575,7 +575,9 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 </style>
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
-<script>
+<script type="module">
+import { apiJ, apiStore } from './api/projects.mjs';
+import { createAutosave } from './features/projects/autosave.mjs';
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -634,17 +636,7 @@ const localStore={mode:'local',
  async delProject(pid){const o=lget();delete o[pid];lput(o)}};
 
 const LOCAL=!!window.PJ_LOCAL;
-async function apiJ(method,url,body){const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});let j=null;try{j=await r.json()}catch(_){}if(!r.ok)throw{message:(j&&j.error)||('伺服器錯誤 '+r.status)};return j}
 const enc=encodeURIComponent;
-const apiStore={mode:'api',
- list:()=>apiJ('GET','/api/projects'),
- async load(pid){const d=await apiJ('GET','/api/projects/'+enc(pid));return{tabs:d.tabs||{},refs:d.refs||{}}},
- saveMeta:m=>apiJ('PUT','/api/projects/'+enc(m.id)+'/meta',m),
- saveTab:(pid,t)=>apiJ('PUT',`/api/projects/${enc(pid)}/tabs/${enc(t.id)}`,t),
- delTab:(pid,id)=>apiJ('DELETE',`/api/projects/${enc(pid)}/tabs/${enc(id)}`),
- saveRef:(pid,r)=>apiJ('PUT',`/api/projects/${enc(pid)}/refs/${enc(r.id)}`,r),
- delRef:(pid,id)=>apiJ('DELETE',`/api/projects/${enc(pid)}/refs/${enc(id)}`),
- delProject:pid=>apiJ('DELETE','/api/projects/'+enc(pid))};
 let claudeSt=null;const pjModel=()=>{try{return localStorage.getItem('pj-model')||''}catch(_){return''}};
 async function claudeCall(prompt,opts={}){const r=await fetch('/api/claude',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,mode:opts.mode||'text',model:pjModel(),image:opts.image}),signal:opts.signal});
  if(!r.ok||!r.body){let m='無法呼叫 Claude Code';try{m=(await r.json()).error||m}catch(_){}throw{message:m}}
@@ -659,24 +651,28 @@ const localDownloads={async save({filename,data}){const b=data instanceof Blob?d
 async function saveFile(filename,data){if(!downloads)throw{message:'這個檢視無法下載檔案'};return downloads.save({filename,data})}
 let homePapers=[],hpQ='',hpProj='all',hpSt='all',hpSort=(()=>{try{return localStorage.getItem('pj-hp-sort')||'opened'}catch(_){return'opened'}})(),rdFromHome=false,view='canvas',opening=false,homeStats={},homeBk=null,homeTrash=[],store=null,projects=[],P=null,tid=null,sel=null,zoom=1,sample=null,downloads=null,sug=null,editing=false;
 const undoS={};
-const dirty={meta:false,tabs:new Set(),refs:new Set(),dTabs:new Set(),dRefs:new Set()};
-let saveT=null,saving=Promise.resolve(),inFlight=0;
 const stat=(t,c='')=>{const s=$('#stat');s.textContent=t;s.className='stat '+c};
-function touch(k,id){if(!P)return;if(k==='meta')dirty.meta=true;else dirty[k].add(id);stat('● 有變更，準備儲存…');clearTimeout(saveT);saveT=setTimeout(flush,700)}
+const {dirty, touch, saveNotes, flush, hasPending} = createAutosave({
+  currentProject: () => P,
+  currentStore: () => store,
+  status: stat,
+  onMeta(meta) {
+    const index = projects.findIndex(project => project.id === meta.id);
+    if (index >= 0) projects[index] = clone(meta);
+  },
+});
 const touchTab=()=>touch('tabs',tid);
-function flush(){clearTimeout(saveT);if(!P)return saving;const pid=P.meta.id,job={meta:dirty.meta?clone(P.meta):null,tabs:[...dirty.tabs].map(i=>P.tabs[i]&&clone(P.tabs[i])).filter(Boolean),refs:[...dirty.refs].map(i=>P.refs[i]&&clone(P.refs[i])).filter(Boolean),dTabs:[...dirty.dTabs],dRefs:[...dirty.dRefs]};
- dirty.meta=false;['tabs','refs','dTabs','dRefs'].forEach(k=>dirty[k].clear());
- if(!job.meta&&!job.tabs.length&&!job.refs.length&&!job.dTabs.length&&!job.dRefs.length)return saving;
- inFlight++;saving=saving.then(async()=>{stat('儲存中…');try{
-  if(job.meta){job.meta.updatedAt=Date.now();const pi=projects.findIndex(p=>p.id===job.meta.id);if(pi>=0)projects[pi]=clone(job.meta);await store.saveMeta(job.meta)}
-  for(const t of job.tabs)await store.saveTab(pid,t);for(const r of job.refs)await store.saveRef(pid,r);
-  for(const i of job.dTabs)await store.delTab(pid,i);for(const i of job.dRefs)await store.delRef(pid,i);
-  stat(store.mode!=='local'?'✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false}):'已存在此瀏覽器','ok')}catch(e){stat('儲存失敗：'+(e&&e.message||'請稍後再試'),'bad');
-   if(job.meta)dirty.meta=true;job.tabs.forEach(t=>dirty.tabs.add(t.id));job.refs.forEach(r=>dirty.refs.add(r.id))}finally{inFlight--}});return saving}
-const hasPending=()=>!!(dirty.meta||dirty.tabs.size||dirty.refs.size||dirty.dTabs.size||dirty.dRefs.size||inFlight);
-// 關視窗時如果還有沒存的變更：先存完再關
-let closeAfterSave=false;
-window.addEventListener('beforeunload',e=>{if(!LOCAL||!P||!hasPending()||closeAfterSave)return;e.preventDefault();e.returnValue='';closeAfterSave=true;stat('儲存中…（存完會自動關閉）');flush().then(()=>saving).then(()=>window.close())});
+let closing = false;
+window.addEventListener('beforeunload', async event => {
+  if (!LOCAL || !hasPending()) return;
+  event.preventDefault();
+  event.returnValue = '';
+  if (closing) return;
+  closing = true;
+  const saved = await flush();
+  closing = false;
+  if (saved && !hasPending()) window.close();
+});
 
 /* ---------- helpers ---------- */
 const curTab=()=>{if(!P||!tid)return null;if(!P.tabs[tid])P.tabs[tid]={id:tid,goal:'',nodes:[],edges:[],frames:[]};const T=P.tabs[tid];if(!T.frames)T.frames=[];if(!T.notes)T.notes=[];return T};
@@ -1020,14 +1016,14 @@ function projForm(m){const isNew=!m,cur=!!(m&&P&&P.meta.id===m.id);if(LOCAL&&!pr
  ${LOCAL?`<label for="p-skill">寫作 Skill（匯出寫作指令時自動附上）</label><div class="row" style="margin-top:0;flex-wrap:nowrap"><select id="p-skill" name="skill" style="flex:1"><option value="">不使用</option>${skills.map(s=>`<option value="${esc(s.id)}"${m.skill===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select><button type="button" class="ghost" id="pSkm">管理 Skill…</button></div>`:''}
  <div class="row" style="margin-top:18px;justify-content:space-between"><button class="pri" type="submit">${isNew?'建立專案':'儲存'}</button>${isNew||!cur?'':'<button type="button" id="pbak">下載專案檔</button>'}</div><p class="msg" id="pmsg"></p></form>`);
  $('#pf').addEventListener('submit',async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(e.target));if(!fd.name.trim())return;
-  if(isNew){await flush();const{meta,t}=newProjectMeta(fd);projects.push(clone(meta));P={meta,tabs:{[t.id]:{id:t.id,goal:'',nodes:[],edges:[],frames:[]}},refs:{}};tid=t.id;sel=null;dirty.meta=true;dirty.tabs.add(t.id);flush();pref(meta.id)}
+  if(isNew){if(!await flush())return;const{meta,t}=newProjectMeta(fd);projects.push(clone(meta));P={meta,tabs:{[t.id]:{id:t.id,goal:'',nodes:[],edges:[],frames:[]}},refs:{}};tid=t.id;sel=null;dirty.meta=true;dirty.tabs.add(t.id);flush();pref(meta.id)}
   else if(cur){Object.assign(P.meta,fd);const p=projects.find(x=>x.id===P.meta.id);if(p)Object.assign(p,fd);touch('meta')}
   else{const nm={...clone(m),...fd,updatedAt:Date.now()};try{await store.saveMeta(nm)}catch(er){const g=$('#pmsg');g.style.color='var(--bad)';g.textContent='儲存失敗：'+(er.message||'');return}Object.assign(m,nm);closeModal();return refreshHome()}closeModal();renderAll()});
  const psk=$('#pSkm');psk&&(psk.onclick=()=>openSkills(null,()=>projForm(isNew?null:m)));
  const bk=$('#pbak');bk&&(bk.onclick=async()=>{const m=$('#pmsg');await flush();const data=JSON.stringify({schema:'paper-javis-backup/v1',exportedAt:new Date().toLocaleString('sv-SE'),meta:P.meta,tabs:P.tabs,refs:P.refs},null,1);
   try{await saveFile(`${(P.meta.name||'paper').replace(/[^\p{L}\p{N}._-]+/gu,'-')}-backup.json`,data);m.style.color='';m.textContent='已下載備份。到另一個 Javis Studio 按「匯入」選這個檔案，就能還原整個專案。'}catch(er){m.style.color='var(--warn)';m.textContent=er&&er.code==='declined'?'已取消下載。':'無法下載：'+(er.message||'')}});
  const d=$('#pdel');d&&d.addEventListener('click',async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='再按一次：永久刪除，無法復原';return}
-  d.disabled=true;d.textContent='刪除中…';const pid=P.meta.id;clearTimeout(saveT);dirty.meta=false;['tabs','refs','dTabs','dRefs'].forEach(k=>dirty[k].clear());await saving;
+  d.disabled=true;d.textContent='刪除中…';const pid=P.meta.id;if(!await flush()){d.disabled=false;d.textContent='儲存失敗，請重試';return}
   try{await store.delProject(pid,Object.keys(P.tabs),Object.keys(P.refs))}catch(er){d.textContent='刪除失敗：'+(er.message||'');return}projects=projects.filter(p=>p.id!==pid);P=null;closeModal();
   if(projects.length)openProject(projects[0].id);else renderAll()})}
 $('#newProj').onclick=()=>projForm(null);$('#projName').onclick=()=>P&&projForm(P.meta);
@@ -1299,7 +1295,7 @@ function prepRestore(j,taken){const meta=clone(j.meta);let name=meta.name||'匯�
  meta.tabs=(meta.tabs||[]).filter(t=>tabs[t.id]);if(!meta.tabs.length){const t={id:uid('t'),sec:'',name:'第一節'};meta.tabs=[t];tabs[t.id]={id:t.id,goal:'',nodes:[],edges:[],frames:[]}}
  return{meta,tabs,refs}}
 async function restoreBooks(j){const r=await apiJ('POST','/api/books/restore',{refs:j.refs||{},papers:j.papers||{},clips:j.clips});return r}
-async function restoreBackup(j){if(LOCAL&&j.meta&&j.meta.books){try{const r=await restoreBooks(j);closeModal();await goHome();alertBox('書櫃已還原',`加回 ${r.added} 本書。已經在書櫃裡的書不會重複加入。`)}catch(er){alertBox('還原失敗',er.message)}return}await flush();const{meta,tabs,refs}=prepRestore(j,new Set(projects.map(p=>p.name)));
+async function restoreBackup(j){if(LOCAL&&j.meta&&j.meta.books){try{const r=await restoreBooks(j);closeModal();await goHome();alertBox('書櫃已還原',`加回 ${r.added} 本書。已經在書櫃裡的書不會重複加入。`)}catch(er){alertBox('還原失敗',er.message)}return}if(!await flush())return;const{meta,tabs,refs}=prepRestore(j,new Set(projects.map(p=>p.name)));
  if(LOCAL&&(j.papers||j.synth||j.clips||j.ms)){await store.saveMeta(meta);await apiJ('POST',`/api/projects/${enc(meta.id)}/papers/restore`,{papers:j.papers||{},synth:j.synth,clips:j.clips,ms:j.ms}).catch(()=>{})}
  Object.keys(undoS).forEach(k=>delete undoS[k]);projects.push(clone(meta));P={meta,tabs,refs};tid=meta.tabs[0].id;sel=null;dirty.meta=true;Object.keys(tabs).forEach(k=>dirty.tabs.add(k));Object.keys(refs).forEach(k=>dirty.refs.add(k));flush();pref(meta.id,tid);closeModal();renderAll()}
 async function restoreFull(j){const list=(j.projects||[]).filter(p=>p&&p.meta);if(!list.length)throw{message:'這個備份檔裡沒有任何專案'};
@@ -1494,12 +1490,12 @@ $('#tabs').addEventListener('click',async e=>{const x=e.target.closest('[data-tc
  if(sug&&sug.ac)sug.ac.abort();sug=null;tid=id;sel=null;pref(P.meta.id,tid);renderAll();stage.scrollTo(0,0)});
 function pref(pid,t){try{localStorage.setItem('bubble-thesis-pref',JSON.stringify({pid,tid:t||null}))}catch(_){}}
 function getPref(){try{return JSON.parse(localStorage.getItem('bubble-thesis-pref'))||{}}catch(_){return{}}}
-async function openProject(pid,wantTab,wantView){closeMenu();view=pid==='inbox'?'papers':wantView||'canvas';await flush();Object.keys(undoS).forEach(k=>delete undoS[k]);const meta=projects.find(p=>p.id===pid);if(!meta)return;stat('載入中…');opening=true;P=null;sel=null;sug=null;renderAll();
+async function openProject(pid,wantTab,wantView){closeMenu();if(!await flush())return;view=pid==='inbox'?'papers':wantView||'canvas';Object.keys(undoS).forEach(k=>delete undoS[k]);const meta=projects.find(p=>p.id===pid);if(!meta)return;stat('載入中…');opening=true;P=null;sel=null;sug=null;renderAll();
  if(!wantTab){const pr=getPref();if(pr.pid===pid)wantTab=pr.tid}
  try{const d=await store.load(pid);P={meta:clone(meta),tabs:d.tabs,refs:d.refs};P.meta.tabs=P.meta.tabs&&P.meta.tabs.length?P.meta.tabs:[{id:uid('t'),sec:'',name:'第一節'}];
   Object.values(P.tabs).forEach(T=>{T.frames=T.frames||[];T.edges=(T.edges||[]).map(e=>({kind:'flow',...e}))});
   tid=(wantTab&&P.meta.tabs.some(t=>t.id===wantTab))?wantTab:P.meta.tabs[0].id;pref(pid,tid);papers={};loadPapers().then(()=>{if(P&&P.meta.id===pid){renderTabs();if(view==='papers')renderShelf()}});stat(store.mode!=='local'?'已儲存':'已存在此瀏覽器','ok')}catch(er){stat('載入失敗：'+(er&&er.message||''),'bad')}opening=false;renderAll();stage.scrollTo(0,0)}
-async function makeSample(){Object.keys(undoS).forEach(k=>delete undoS[k]);const s=clone(SAMPLE),meta={...s.meta,id:uid('p'),createdAt:Date.now()};await flush();projects.push(clone(meta));P={meta,tabs:s.tabs,refs:s.refs};tid=meta.tabs[0].id;sel=null;
+async function makeSample(){Object.keys(undoS).forEach(k=>delete undoS[k]);const s=clone(SAMPLE),meta={...s.meta,id:uid('p'),createdAt:Date.now()};if(!await flush())return;projects.push(clone(meta));P={meta,tabs:s.tabs,refs:s.refs};tid=meta.tabs[0].id;sel=null;
  dirty.meta=true;Object.keys(s.tabs).forEach(k=>dirty.tabs.add(k));Object.keys(s.refs).forEach(k=>dirty.refs.add(k));flush();pref(meta.id,tid);renderAll()}
 function renderAll(){renderTop();if(!P&&!opening){renderHome();return}renderTabs();if(P&&view==='papers'){renderShelf();return}if(P&&view==='submit'){renderSubmit();return}if(P&&view==='ms'){renderMs();return}renderTools();renderCanvas();renderInspector()}
 /* ---------- 主頁 ---------- */
@@ -1508,7 +1504,7 @@ const pTime=p=>p.updatedAt||p.createdAt||0;
 const fmtWhen=t=>{if(!t)return'';const d=new Date(t),n=new Date(),hm=d.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
  if(d.toDateString()===n.toDateString())return'今天 '+hm;const y=new Date(n);y.setDate(n.getDate()-1);if(d.toDateString()===y.toDateString())return'昨天 '+hm;
  return(d.getFullYear()===n.getFullYear()?'':d.getFullYear()+'/')+(d.getMonth()+1)+'/'+d.getDate()+' '+hm};
-async function goHome(){closeMenu();view='canvas';await flush();if(sug&&sug.ac)sug.ac.abort();P=null;sel=null;sug=null;Object.keys(undoS).forEach(k=>delete undoS[k]);renderAll();refreshHome()}
+async function goHome(){closeMenu();if(!await flush())return;view='canvas';if(sug&&sug.ac)sug.ac.abort();P=null;sel=null;sug=null;Object.keys(undoS).forEach(k=>delete undoS[k]);renderAll();refreshHome()}
 async function refreshHome(){if(!store)return;if(LOCAL){try{homePapers=await apiJ('GET','/api/papers')}catch(_){homePapers=[]}try{msDue=await apiJ('GET','/api/ms-due')}catch(_){msDue=[]}await loadSkills();await loadBooks()}try{const list=await apiJ('GET','/api/projects?stats=1');homeStats={};list.forEach(p=>{homeStats[p.id]=p.stats;delete p.stats});projects=list}catch(_){}
  try{homeBk=await apiJ('GET','/api/backup')}catch(_){homeBk=null}try{homeTrash=await apiJ('GET','/api/trash')}catch(_){homeTrash=[]}
  if(!P&&!opening)renderHome()}
@@ -2359,8 +2355,8 @@ document.addEventListener('drop',async e=>{if(!document.body.classList.contains(
 /* ---------- 閱讀器 ---------- */
 const R={rid:null,s:null,pages:{},hl:[],chat:[],pair:false,tab:'pdf',page:1,pdf:null,poll:null,q:'',hits:[],hi:-1,quote:null,nf:'all',busy:false};
 const rdEl=$('#reader'),rdText=$('#rdText'),rdPane=$('#rdPane');
-let rdSaveT=null,rdScrollT=null,pdfRT=null;
-async function openReader(rid,opt){if(!LOCAL)return;await window.PJ_loadVendor();closeModal();const r=P.refs[rid];
+let rdScrollT=null,pdfRT=null;
+async function openReader(rid,opt){if(!LOCAL||!await flush())return;await window.PJ_loadVendor();closeModal();const r=P.refs[rid];
  Object.assign(R,{rid,s:null,pages:{},hl:[],chat:[],q:'',hits:[],hi:-1,quote:null,pdf:null,busy:false,book:null,bkBusy:null});const isBook=!!(P&&P.meta.books);rdEl.classList.toggle('book',isBook);
  $('#rdStatus').innerHTML=(isBook?[['want','想讀'],['reading','在讀'],['done','讀完']]:[['unread','未讀'],['reading','閱讀中'],['read','已讀']]).map(([v,t])=>`<option value="${v}">${t}</option>`).join('');$('#rdToc').innerHTML='';try{R.pair=localStorage.getItem('pj-pair')==='1'}catch(_){R.pair=false}
  $('#rdQ').value='';$('#rdCnt').textContent='';rdEl.classList.add('on');rdText.innerHTML='<p class="hint">載入中…</p>';rdHead();
@@ -2379,13 +2375,17 @@ async function openReader(rid,opt){if(!LOCAL)return;await window.PJ_loadVendor()
  if(R.pdf)try{const v=(await R.pdf.getPage(Math.min(R.pdf.numPages,2))).getViewport({scale:1});rdText.style.setProperty('--opr',(v.width/v.height).toFixed(4))}catch(_){}if(R.rid===rid&&R.tab==='pdf')rdSide()
  if(R.rid===rid&&R.book&&R.book.book.chapters==null&&R.pdf){const ch=await outlineChapters(R.pdf);R.book.book.chapters=ch;bkSave({book:{chapters:ch}});rdToc();rdProg();if(R.tab==='ch')rdSide()}
  clearInterval(R.poll);R.poll=setInterval(rdPoll,2500)}
-function rdClose(){if(R.book)bkFlushTime();clearInterval(R.poll);R.poll=null;rdEl.classList.remove('on');rdPop(null);if(R.rid&&R.s)rdState({lastPage:R.page});R.rid=null;if(rdFromHome){rdFromHome=false;goHome();return}if(P){loadPapers().then(()=>{renderTabs();if(view==='papers')renderShelf()});if(view!=='papers')renderInspector()}}
+function rdClose(){flush();if(R.book)bkFlushTime();clearInterval(R.poll);R.poll=null;rdEl.classList.remove('on');rdPop(null);if(R.rid&&R.s)rdState({lastPage:R.page});R.rid=null;if(rdFromHome){rdFromHome=false;goHome();return}if(P){loadPapers().then(()=>{renderTabs();if(view==='papers')renderShelf()});if(view!=='papers')renderInspector()}}
 $('#rdBack').onclick=rdClose;$('#rdCite').onclick=e=>{e.stopPropagation();if(R.rid)citeMenu(R.rid,e.currentTarget)};
 function rdHead(){const r=P.refs[R.rid]||{};$('#rdTitle').textContent=r.title||r.key||'論文';$('#rdSub').textContent=(R.book?[r.authors&&trunc(r.authors,60),r.year,r.publisher]:[r.key,r.authors&&trunc(r.authors,60),r.year,r.venue]).filter(Boolean).join(' · ');
  $('#rdStatus').value=R.book?(R.book.book.shelf||'reading'):(R.s&&R.s.status)||'unread';const pb=$('#rdPair');pb.setAttribute('aria-pressed',R.pair);rdText.classList.toggle('pair',R.pair)}
 $('#rdPair').onclick=()=>{R.pair=!R.pair;try{localStorage.setItem('pj-pair',R.pair?'1':'0')}catch(_){}rdHead()};
 $('#rdStatus').onchange=e=>{if(R.book){R.book.book.shelf=e.target.value;bkSave({book:{shelf:e.target.value}});return}R.s.status=e.target.value;rdState({status:e.target.value})};
-function rdState(o){if(!R.rid)return;apiJ('PUT',pURL(R.rid,'state'),o).then(s=>{if(s)papers[R.rid]=s}).catch(()=>{})}
+function rdState(o){
+  const rid = R.rid, project = P;
+  if (!rid || !project) return;
+  apiJ('PUT',pURL(rid,'state'),o).then(s=>{if(s && P===project)papers[rid]=s}).catch(()=>{});
+}
 function rdProg(){if(R.book&&R.s)return bkProg();const el=$('#rdProg'),s=R.s;if(!s){el.innerHTML='';return}const t=s.trans,N=t.target||0,D=t.targetDone||0,pc=N?Math.round(D/N*100):0;el.classList.toggle('err',t.state==='error');
  let h=`<span>${s.pages} 頁</span><span class="bar"><i style="width:${t.state==='none'&&!t.done?0:pc}%"></i></span><span>${esc(transLabel(s))}</span>`;
  if(t.state==='running')h+=`<button data-tp="pause">暫停翻譯</button>`;
@@ -2402,7 +2402,7 @@ async function rdPoll(){if(!R.rid||!R.s)return;let s;try{s=(await apiJ('GET',`/a
  rdProg()}
 
 /* 段落渲染：行內數學 $..$ 用 KaTeX，表格用 Markdown */
-function kx(tex,disp){try{return window.katex?katex.renderToString(tex,{throwOnError:false,displayMode:!!disp,output:'html'}):esc(tex)}catch(_){return esc(tex)}}
+function kx(tex,disp){try{return window.katex?window.katex.renderToString(tex,{throwOnError:false,displayMode:!!disp,output:'html'}):esc(tex)}catch(_){return esc(tex)}}
 function inl(s){const out=[];let last=0;const re=/\$([^$\n]{1,400})\$/g;let m;s=String(s||'');while((m=re.exec(s))){out.push(esc(s.slice(last,m.index)),kx(m[1]));last=re.lastIndex}out.push(esc(s.slice(last)));return out.join('')}
 function mdTable(md){const rows=String(md).trim().split('\n').map(l=>l.trim()).filter(l=>l.startsWith('|'));if(rows.length<2)return`<p>${inl(md)}</p>`;
  const cells=l=>l.replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(rows[0]),body=rows.slice(1).filter(l=>!/^\|?\s*:?-{2,}/.test(l)).map(cells);
@@ -2463,7 +2463,7 @@ function visText(el){const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,
 function nthIndex(s,sub,k){let i=-1;for(let c=0;c<=k;c++){i=s.indexOf(sub,i+1);if(i<0)return-1}return i}
 function rdMarks(n){R.hl.filter(h=>h.page===n&&h.text).forEach(h=>{const el=rdText.querySelector(`[data-p="${n}"][data-b="${h.b}"] [data-f="${h.f}"]`);if(!el)return;const s=visText(el);let i=nthIndex(s,h.text,h.occ||0);if(i<0)i=s.indexOf(h.text);if(i<0)return;
  wrapText(el,i,i+h.text.length,()=>{const m=document.createElement('mark');m.className=`hl c${h.color|0}${h.note?' nt':''}`;m.dataset.h=h.id;return m})});if(R.pages[n])oMarksTr(n);markPens(n)}
-function rdSaveNotes(){clearTimeout(rdSaveT);const rid=R.rid,hl=R.hl;rdSaveT=setTimeout(()=>apiJ('PUT',pURL(rid,'notes'),{highlights:hl}).catch(()=>{}),400)}
+function rdSaveNotes(){if(R.rid)saveNotes(R.rid,R.hl)}
 function rdRemark(n){if(!R.pages[n])oMarks(n);else rdRenderPage(n);if(R.tab==='notes')rdSide();if(R.tab==='pdf')rdPdfMarks()}
 
 /* 選取文字 → 小工具列：上色、筆記、問 AI、複製 */
