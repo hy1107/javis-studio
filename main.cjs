@@ -70,23 +70,8 @@ const DENY = 'Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit,Read,Glob,Grep,A
 const MODELS = new Set(['', 'sonnet', 'opus', 'haiku']);
 
 // ---------------- 檔案存放 ----------------
-function readJSON(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return null; } }
-function writeJSON(p, obj) {
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  const tmp = path.join(path.dirname(p), `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1), 'utf8');
-  fs.renameSync(tmp, p);
-}
-function listDir(d) {
-  const out = {};
-  if (!fs.existsSync(d)) return out;
-  for (const f of fs.readdirSync(d).sort()) {
-    if (!f.endsWith('.json') || f.startsWith('.')) continue;
-    const o = readJSON(path.join(d, f));
-    if (o && typeof o === 'object') out[f.slice(0, -5)] = o;
-  }
-  return out;
-}
+const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.cjs');
+
 function listProjects() {
   if (!fs.existsSync(PROJ)) return [];
   return fs.readdirSync(PROJ).sort().map(id => {

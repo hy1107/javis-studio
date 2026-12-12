@@ -7,7 +7,15 @@
   "author": "Javis Studio",
   "license": "MIT",
   "private": true,
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": {
     "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
   }
 }
