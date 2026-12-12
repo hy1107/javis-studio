@@ -199,3 +199,33 @@ test('備份保留綜整變更、略過未變內容，並能讀回歷史版本',
   await request('POST', '/api/backup/set', { dir: 'relative' }, 400);
   assert.equal((await request('GET', '/api/backup')).dir, dir);
 });
+
+test('論文閱讀紀錄、劃線、問答和擷取資料可讀回，錯誤請求不清空筆記', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const project = '/api/projects/reader';
+  const paper = project + '/papers/example';
+  await request('PUT', project + '/meta', { name: '閱讀器' });
+  await request('POST', paper + '/pdf', Buffer.from(await doc.save()));
+  await request('PUT', paper + '/state', { status: 'reading', opened: true, lastPage: 1 });
+  const notes = { highlights: [{ page: 1, text: '重要段落' }] };
+  await request('PUT', paper + '/notes', notes);
+  await request('PUT', paper + '/notes', { highlights: null }, 400);
+  await request('PUT', paper + '/chat', { msgs: Array.from({ length: 201 }, (_, i) => i) });
+  await request('PUT', paper + '/extract', { question: '研究問題' });
+  const data = await request('GET', paper);
+  assert.equal(data.status, 'reading');
+  const home = await request('GET', '/api/papers');
+  assert.ok(home.find(item => item.pid === 'reader' && item.rid === 'example').openedAt > 0);
+  assert.deepEqual(data.notes, notes);
+  assert.equal(data.chat.msgs.length, 200);
+  assert.equal(data.chat.msgs[0], 1);
+  assert.equal(data.extract.question, '研究問題');
+  assert.deepEqual(await request('GET', paper + '/extract'), data.extract);
+  const papers = await request('GET', project + '/papers');
+  assert.equal(papers.example.status, 'reading');
+  await request('DELETE', paper);
+  assert.equal(await request('GET', paper), null);
+  await request('PUT', paper + '/state', { status: 'read' }, 404);
+});

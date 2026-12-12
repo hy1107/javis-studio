@@ -951,11 +951,42 @@ function copyPaperTo(pid, rid, to) {
   const meta = readJSON(path.join(PROJ, to, 'meta.json')); if (meta) writeJSON(path.join(PROJ, to, 'meta.json'), { ...meta, updatedAt: Date.now() });
   return nid;
 }
+const { createPaperRoutes } = require('./src/server/modules/papers/routes.cjs');
+const paperRoutes = createPaperRoutes({
+  paperDir, listPapers, paperSummary, pagesDone, readPaper, writePaper,
+  remove(pid, rid) {
+    cancelPaper(pid, rid);
+    const dir = paperDir(pid, rid);
+    if (!fs.existsSync(dir)) return;
+    fs.mkdirSync(TRASH, { recursive: true });
+    fs.renameSync(dir, path.join(TRASH, `paper-${pid}-${rid}-${Date.now()}`));
+  },
+  translate(pid, rid, body) {
+    if (body.action === 'pause') return pausePaper(pid, rid);
+    startTranslate(pid, rid, {
+      retryFailed: body.action === 'retry',
+      model: MODELS.has(body.model) ? body.model : undefined,
+      range: body.range,
+      page: body.action === 'page' ? body.page : undefined,
+    });
+  },
+});
+
+async function dispatchJSON(app, req, res, parts, url, bindings = {}) {
+  let body;
+  if (req.method === 'PUT' || req.method === 'POST') {
+    try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
+  }
+  const route = '/' + parts.map(encodeURIComponent).join('/') + url.search;
+  const response = await app.request(route, { method: req.method }, { ...bindings, body });
+  return sendJSONBytes(res, Buffer.from(await response.arrayBuffer()), response.status);
+}
+
 async function handlePapers(req, res, p, m, u) {
   // p = ['api','projects',pid,'papers',rid?,action?,...]
   const pid = p[2];
   if (!ID_RE.test(pid) || !fs.existsSync(path.join(PROJ, pid, 'meta.json'))) return err(res, 404, '沒有這個專案');
-  if (p.length === 4 && m === 'GET') return sendJSON(res, listPapers(pid));
+  if (p.length === 4 && m === 'GET') return dispatchJSON(paperRoutes, req, res, [], u, { pid });
   if (p.length === 5 && p[4] === 'restore' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     if (body.clips) restoreClips(pid, body.clips);
@@ -970,20 +1001,6 @@ async function handlePapers(req, res, p, m, u) {
   const rid = p[4];
   if (!ID_RE.test(rid || '')) return err(res, 404, '找不到');
   const d = paperDir(pid, rid), act = p[5];
-  if (!act) {
-    if (m === 'GET') {
-      const s = paperSummary(pid, rid);
-      if (!s) return sendJSON(res, null);
-      const pages = {};
-      for (const n of pagesDone(pid, rid)) { const j = readJSON(path.join(d, 'pages', n + '.json')); if (j) pages[n] = j.blocks; }
-      return sendJSON(res, { ...s, pageData: pages, extract: readJSON(path.join(d, 'extract.json')), notes: readJSON(path.join(d, 'notes.json')) || { highlights: [] }, chat: readJSON(path.join(d, 'chat.json')) || { msgs: [] } });
-    }
-    if (m === 'DELETE') {
-      cancelPaper(pid, rid);
-      if (fs.existsSync(d)) { const tr = path.join(DATA, 'trash'); fs.mkdirSync(tr, { recursive: true }); fs.renameSync(d, path.join(tr, `paper-${pid}-${rid}-${Date.now()}`)); }
-      return sendJSON(res, { ok: true });
-    }
-  }
   if (act === 'pdf' && m === 'POST') {
     let buf; try { buf = await readRaw(req, MAX_PDF + 1); } catch (e) { return err(res, 400, e.message); }
     try { return sendJSON(res, await savePdf(pid, rid, buf, decodeURIComponent(u.searchParams.get('name') || ''))); } catch (e) { return err(res, 400, e.message); }
@@ -1011,35 +1028,7 @@ async function handlePapers(req, res, p, m, u) {
     res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'no-store' });
     return fs.createReadStream(f).pipe(res);
   }
-  if (act === 'translate' && m === 'POST') {
-    let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    try {
-      if (body.action === 'pause') pausePaper(pid, rid);
-      else startTranslate(pid, rid, { retryFailed: body.action === 'retry', model: MODELS.has(body.model) ? body.model : undefined, range: body.range, page: body.action === 'page' ? body.page : undefined });
-      return sendJSON(res, paperSummary(pid, rid));
-    } catch (e) { return err(res, 400, e.message); }
-  }
-  // 逐篇擷取（研究動機、方法、資料…）：一篇只擷取一次，存起來給綜整用
-  if (act === 'extract') {
-    const f = path.join(d, 'extract.json');
-    if (m === 'GET') return sendJSON(res, readJSON(f));
-    if (m === 'PUT') { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } if (!fs.existsSync(d)) return err(res, 404, '這篇還沒有 PDF'); writeJSON(f, { ...body, at: Date.now() }); return sendJSON(res, { ok: true }); }
-  }
-  if (m === 'PUT' && ['state', 'notes', 'chat'].includes(act)) {
-    let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    if (act === 'state') {
-      const q = readPaper(pid, rid); if (!q) return err(res, 404, '這篇還沒有 PDF');
-      if (['unread', 'reading', 'read'].includes(body.status)) q.status = body.status;
-      if (Number.isInteger(body.lastPage) && body.lastPage > 0) q.lastPage = body.lastPage;
-      if (body.refTitle !== undefined) q.refTitle = String(body.refTitle).slice(0, 400);
-      if (body.opened) q.openedAt = Date.now();
-      writePaper(pid, rid, q); return sendJSON(res, paperSummary(pid, rid));
-    }
-    fs.mkdirSync(d, { recursive: true });
-    writeJSON(path.join(d, act + '.json'), act === 'notes' ? { highlights: Array.isArray(body.highlights) ? body.highlights : [] } : { msgs: Array.isArray(body.msgs) ? body.msgs.slice(-200) : [] });
-    return sendJSON(res, { ok: true });
-  }
-  return err(res, 404, '找不到');
+  return dispatchJSON(paperRoutes, req, res, p.slice(4), u, { pid });
 }
 
 // ---------------- HTTP ----------------
@@ -1173,14 +1162,7 @@ async function handle(req, res) {
     }
   }
   if (p[1] === 'projects' && ['GET', 'PUT', 'DELETE'].includes(m)) {
-    // 沿用原本的請求大小限制與 JSON 錯誤訊息。
-    let body;
-    if (m === 'PUT') {
-      try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-    }
-    const url = '/' + p.map(encodeURIComponent).join('/') + u.search;
-    const response = await projectRoutes.request(url, { method: m }, { body });
-    return sendJSONBytes(res, Buffer.from(await response.arrayBuffer()), response.status);
+    return dispatchJSON(projectRoutes, req, res, p, u);
   }
   // 寫作 Skill：存在 data/skills，每個一個檔案
   if (p[1] === 'skills') {
