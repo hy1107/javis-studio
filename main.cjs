@@ -181,7 +181,7 @@ function backupProject(pid, force) {
   return { pid, file: name, folder };
 }
 const { makeBackup, backupIfDue } = createBackupService({
-  settings: bk, save: saveConf, list: () => projects.list(), backupProject, backupTeaching, backupIdeas, purgeTrash,
+  settings: bk, save: saveConf, list: () => projects.list(), backupProject, backupTeaching, backupIdeas, purgeTrash: () => purgeTrash(),
 });
 
 // 教學（學期、課程、每週安排）：備份資料夾/教學/教學 日期.json，有改才多存一份
@@ -280,45 +280,18 @@ function homeList() {
 }
 
 // ---------------- 最近刪除 ----------------
+const { createTrashService } = require('./src/server/modules/trash/service.cjs');
 const TRASH = path.join(DATA, 'trash');
-function trashList() {
-  if (!fs.existsSync(TRASH)) return [];
-  return fs.readdirSync(TRASH).map(n => {
-    const mm = n.match(/^(.+)-(\d{10,})$/);
-    if (!mm) return null;
-    const meta = readJSON(path.join(TRASH, n, 'meta.json'));
-    if (!meta) return null;
-    const d = { meta, tabs: listDir(path.join(TRASH, n, 'tabs')), refs: listDir(path.join(TRASH, n, 'refs')) };
-    return { id: n, pid: mm[1], name: meta.name || '未命名專案', deletedAt: Number(mm[2]), ...countData(d) };
-  }).filter(Boolean).sort((a, b) => b.deletedAt - a.deletedAt);
-}
-function purgeTrash() {
-  try { for (const n of fs.readdirSync(TRASH)) { const mm = /^paper-.+-(\d{10,})$/.exec(n); if (mm && Date.now() - Number(mm[1]) > TRASH_DAYS * 864e5) fs.rmSync(path.join(TRASH, n), { recursive: true, force: true }); } } catch (_) { /* 沒有 */ }
-  for (const t of trashList()) {
-    if (Date.now() - t.deletedAt > TRASH_DAYS * 864e5) { try { fs.rmSync(path.join(TRASH, t.id), { recursive: true, force: true }); } catch (_) { /* 略過 */ } }
-  }
-}
-function restoreTrash(id) {
-  const t = trashList().find(x => x.id === id);
-  if (!t) throw new Error('找不到這個專案');
-  let pid = t.pid;
-  if (!ID_RE.test(pid) || projects.exists(pid) || fs.existsSync(path.join(PROJ, pid))) {
-    pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  }
-  const source = path.join(TRASH, id);
-  const destination = path.join(PROJ, pid);
-  fs.renameSync(source, destination);
-  try {
-    const meta = readJSON(path.join(destination, 'meta.json'));
-    if (!meta) throw new Error('專案資料讀取失敗');
-    writeJSON(path.join(destination, 'meta.json'), { ...meta, id: pid, updatedAt: Date.now() });
-    storage?.importProject(pid);
-  } catch (error) {
-    fs.renameSync(destination, source);
-    throw error;
-  }
-  return pid;
-}
+const { trashList, purgeTrash, restoreTrash, handleTrash } = createTrashService({
+  trashDir: TRASH,
+  projectsDir: PROJ,
+  projects,
+  countData,
+  importProject: pid => storage?.importProject(pid),
+  trashDays: TRASH_DAYS,
+  sendJSON,
+  err,
+});
 
 // ---------------- 論文 PDF、逐頁翻譯 ----------------
 // 專案資料夾/papers/<文獻 id>/
@@ -903,61 +876,7 @@ function ensureInbox() {
   return INBOX;
 }
 // 書櫃：書也存成一個隱藏的「專案」，每本書用論文的格式存，沿用閱讀器、翻譯、筆記、備份
-const BOOKS = 'books';
-function ensureBooks() {
-  if (!projects.exists(BOOKS)) projects.saveMeta(BOOKS, { id: BOOKS, name: '書櫃', books: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
-  return BOOKS;
-}
-const studyFile = rid => path.join(paperDir(BOOKS, rid), 'study.json');
-function readStudy(rid) { const j = readJSON(studyFile(rid)) || {}; return { book: j.book || {}, summary: j.summary || {}, quiz: j.quiz || {}, cards: Array.isArray(j.cards) ? j.cards : [], time: j.time || {} }; }
-function bookList() {
-  ensureBooks();
-  const refs = projects.items(BOOKS, 'refs'), out = [];
-  for (const [rid, s] of Object.entries(listPapers(BOOKS))) {
-    const r = refs[rid] || {}, p = readPaper(BOOKS, rid) || {}, st = readStudy(rid);
-    out.push({ rid, hasPdf: s.hasPdf, title: r.title || (s.meta && s.meta.title) || '', authors: r.authors || '', year: r.year || '', publisher: r.publisher || r.venue || '', pages: s.pages, status: s.status, lastPage: s.lastPage,
-      addedAt: s.addedAt, openedAt: p.openedAt || 0, trans: s.trans, thumb: fs.existsSync(path.join(paperDir(BOOKS, rid), 'thumb.png')),
-      book: st.book, time: st.time, summaries: Object.keys(st.summary), quizzes: Object.fromEntries(Object.entries(st.quiz).map(([k, q]) => [k, (q.attempts || []).slice(-1)[0] || null])),
-      cards: st.cards.length });
-  }
-  return out;
-}
-async function addBook(buf, name) {
-  ensureBooks();
-  const rid = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const s = await savePdf(BOOKS, rid, buf, name);
-  const title = (s.found && s.found.title) || String(name || '').replace(/\.pdf$/i, '') || '未命名的書';
-  const keys = new Set(Object.values(projects.items(BOOKS, 'refs')).map(x => x.key));
-  let key = 'book' + rid.slice(-4); while (keys.has(key)) key += 'x';
-  projects.saveItem(BOOKS, 'refs', rid, { id: rid, key, title, authors: (s.found && s.found.authors) || '', year: '', venue: '', link: '', note: '', publisher: '', rank: '', rankSrc: '', cites: '', kind: 'book' });
-  writeJSON(studyFile(rid), { book: { shelf: 'want', lists: [], chapters: null, done: {} }, summary: {}, quiz: {}, cards: [], time: {} });
-  return { rid, title };
-}
-// 把書的某一章加到專案的文獻庫
-function bookToProject(rid, pid, ch) {
-  if (!ID_RE.test(pid) || pid === BOOKS || !projects.exists(pid)) throw new Error('沒有這個專案');
-  const ref = projects.getItem(BOOKS, 'refs', rid); if (!ref) throw new Error('找不到這本書');
-  const st = readStudy(rid), c = ch && (st.book.chapters || []).find(x => x.id === ch);
-  const last = String(ref.authors || '').split(';')[0].trim().split(/\s+/).pop() || 'book';
-  const base = (last + (ref.year || '')).toLowerCase().replace(/[^a-z0-9]/g, '') || 'book';
-  const keys = new Set(Object.values(projects.items(pid, 'refs')).map(x => x.key));
-  let key = base, i = 2; while (keys.has(key)) key = base + '_' + (i++);
-  const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const note = c ? `書中章節：${c.title}（PDF 第 ${c.start}–${c.end} 頁）` : '整本書';
-  projects.saveItem(pid, 'refs', id, { id, key, title: ref.title || '', authors: ref.authors || '', year: ref.year || '', venue: ref.publisher || '', link: '', note, publisher: ref.publisher || '', rank: '', rankSrc: '', cites: '', kind: 'book' });
-  return { id, key };
-}
-// 概念卡放到專案畫布：加一段「給 AI 寫作時參考」的文字
-function noteToCanvas(pid, tid, text) {
-  if (!ID_RE.test(pid) || !ID_RE.test(tid)) throw new Error('格式錯誤');
-  const t = projects.getItem(pid, 'tabs', tid); if (!t) throw new Error('找不到這個頁籤');
-  t.notes = Array.isArray(t.notes) ? t.notes : [];
-  const nodes = (t.nodes || []).concat(t.notes), y = nodes.reduce((m, n) => Math.max(m, (+n.y || 0) + 140), 60);
-  t.notes.push({ id: 'x' + Date.now().toString(36), kind: 'note', text: String(text || '').slice(0, 4000), x: 60, y: Math.min(y, 2400), w: 320, size: 'm', color: 1, ai: true });
-  if (!projects.saveItem(pid, 'tabs', tid, t)) throw new Error('沒有這個專案');
-  const meta = projects.getMeta(pid);
-  if (meta) projects.saveMeta(pid, { ...meta, updatedAt: Date.now() });
-}
+const { BOOKS, createBooksHandler } = require('./src/server/modules/books/routes.cjs');
 // 把一篇論文（文獻＋PDF＋譯文＋筆記）複製到另一個專案；搬移＝複製後由介面刪掉原本那筆
 function copyPaperTo(pid, rid, to) {
   if (!projects.exists(to)) throw new Error('沒有這個專案');
@@ -1088,7 +1007,7 @@ function sendJSONBytes(res, b, code) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': b.length, 'Cache-Control': 'no-store' });
   res.end(b);
 }
-const err = (res, code, msg) => sendJSON(res, { error: msg }, code);
+function err(res, code, msg) { return sendJSON(res, { error: msg }, code); }
 function originOk(req) {
   const o = req.headers.origin;
   if (!o) return true;
@@ -1113,6 +1032,48 @@ function serveStatic(res, rel) {
   });
 }
 
+const { createManuscriptHandler } = require('./src/server/modules/manuscripts/routes.cjs');
+const { createTeachingHandler } = require('./src/server/modules/teaching/routes.cjs');
+
+const handleManuscripts = createManuscriptHandler({
+  projDir: PROJ,
+  projects,
+  readBody,
+  readRaw,
+  sendJSON,
+  err,
+  ID_RE,
+  parseDocx,
+  openFile: IS_ELECTRON ? dst => electron.shell.openPath(dst) : null,
+});
+
+const handleTeaching = createTeachingHandler({
+  dataDir: DATA,
+  readBody,
+  readRaw,
+  sendJSON,
+  err,
+  restoreTeachFiles,
+  openPath: IS_ELECTRON ? f => electron.shell.openPath(f) : null,
+});
+
+const handleBooks = createBooksHandler({
+  projects,
+  trashDir: TRASH,
+  maxPdf: MAX_PDF,
+  paperDir,
+  listPapers,
+  readPaper,
+  savePdf,
+  cancelPaper,
+  restoreClips,
+  restorePapers,
+  readBody,
+  readRaw,
+  sendJSON,
+  err,
+});
+
 async function handle(req, res) {
   const u = new URL(req.url, 'http://127.0.0.1');
   const p = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -1120,96 +1081,10 @@ async function handle(req, res) {
   if (m !== 'GET' && !originOk(req)) return err(res, 403, '不接受來自其他網站的請求');
   if (p[0] !== 'api') return m === 'GET' ? serveStatic(res, p.join('/')) : err(res, 404, '找不到');
 
-  if (p[1] === 'trash') {
-    if (m === 'GET' && p.length === 2) return sendJSON(res, trashList().map(t => ({ ...t, expiresAt: t.deletedAt + TRASH_DAYS * 864e5 })));
-    if (m === 'POST' && p.length === 4 && p[3] === 'restore') {
-      try { return sendJSON(res, { pid: restoreTrash(p[2]) }); } catch (e) { return err(res, 400, e.message); }
-    }
-  }
+  if (p[1] === 'trash') return handleTrash(req, res, p, m);
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
-  // 素材夾：專案資料夾/clips/<id>.png＋<id>.json（截取的圖表）
-  // 稿件：projects/<pid>/manuscripts/ms.json（版本、討論、待改）＋ <版本 id>.docx
-  if (p[1] === 'projects' && p[3] === 'ms' && ID_RE.test(p[2] || '')) {
-    const MD = path.join(PROJ, p[2], 'manuscripts'), MF = path.join(MD, 'ms.json');
-    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
-    if (p.length === 4 && m === 'GET') return sendJSON(res, readJSON(MF) || { docs: [], versions: [], meetings: [], todos: [] });
-    if (p.length === 4 && m === 'PUT') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      if (!body || !Array.isArray(body.versions)) return err(res, 400, '格式錯誤');
-      writeJSON(MF, { docs: body.docs || [], versions: body.versions, meetings: body.meetings || [], todos: body.todos || [], slides: Array.isArray(body.slides) ? body.slides : [], updatedAt: Date.now() });
-      return sendJSON(res, { ok: true });
-    }
-    const vid = p[5] || '';
-    if (p[4] === 'file' && ID_RE.test(vid)) {
-      const fileOf = () => ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(f => fs.existsSync(f));
-      if (m === 'POST') {
-        let buf; try { buf = await readRaw(req, 200 * 1024 * 1024); } catch (e) { return err(res, 400, e.message); }
-        const ext = buf.slice(0, 4).toString('latin1') === '%PDF' ? 'pdf' : buf.readUInt32LE(0) === 0x04034b50 ? 'docx' : '';
-        if (!ext) return err(res, 400, '請上傳 Word（.docx）或 PDF 檔；舊版 .doc 請先在 Word 另存成 .docx');
-        fs.mkdirSync(MD, { recursive: true }); for (const x of ['docx', 'pdf']) fs.rmSync(path.join(MD, vid + '.' + x), { force: true }); fs.rmSync(path.join(MD, vid + '.parse.json'), { force: true });
-        fs.writeFileSync(path.join(MD, vid + '.' + ext), buf);
-        return sendJSON(res, { ext, size: buf.length });
-      }
-      const f = fileOf(); if (!f) return err(res, 404, '找不到這個版本的檔案');
-      if (m === 'GET') { res.writeHead(200, { 'Content-Type': f.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
-      if (m === 'DELETE') { fs.rmSync(f, { force: true }); fs.rmSync(path.join(MD, vid + '.parse.json'), { force: true }); return sendJSON(res, { ok: true }); }
-    }
-    if (p[4] === 'parse' && ID_RE.test(vid) && m === 'GET') {
-      const f = path.join(MD, vid + '.docx'), cf = path.join(MD, vid + '.parse.json');
-      if (!fs.existsSync(f)) return err(res, 404, '這個版本沒有 Word 檔');
-      const mt = fs.statSync(f).mtimeMs, c = readJSON(cf); if (c && c.mt === mt && c.v === 1) return sendJSON(res, c.r);
-      try { const r = parseDocx(fs.readFileSync(f)); writeJSON(cf, { v: 1, mt, r }); return sendJSON(res, r); } catch (e) { return err(res, 400, '讀不出這個 Word 檔：' + e.message); }
-    }
-    if (p[4] === 'open' && ID_RE.test(vid) && m === 'POST') {
-      let body = {}; try { body = await readBody(req); } catch (_) { /* 略過 */ }
-      const f = ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(x => fs.existsSync(x)); if (!f) return err(res, 404, '找不到檔案');
-      if (!IS_ELECTRON) return err(res, 400, '只有桌面版可以直接打開');
-      const tmp = path.join(os.tmpdir(), 'Javis Studio 稿件'); fs.mkdirSync(tmp, { recursive: true });
-      const nm = String(body.name || vid).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || vid, dst = path.join(tmp, nm + path.extname(f));
-      fs.copyFileSync(f, dst); const e2 = await electron.shell.openPath(dst); if (e2) return err(res, 400, e2);
-      return sendJSON(res, { ok: true });
-    }
-    return err(res, 404, '找不到');
-  }
-  if (p[1] === 'projects' && p[3] === 'clips' && ID_RE.test(p[2] || '')) {
-    const CD = path.join(PROJ, p[2], 'clips');
-    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
-    if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(CD)).filter(c => fs.existsSync(path.join(CD, c.id + '.png'))).sort((a, b) => (b.at || 0) - (a.at || 0)));
-    if (m === 'POST' && p.length === 4) {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      const buf = Buffer.from(String(body.png || '').replace(/^data:image\/png;base64,/, ''), 'base64');
-      if (buf.slice(1, 4).toString('latin1') !== 'PNG') return err(res, 400, '圖片格式錯誤');
-      const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      fs.mkdirSync(CD, { recursive: true }); fs.writeFileSync(path.join(CD, id + '.png'), buf);
-      writeJSON(path.join(CD, id + '.json'), { ...(body.meta || {}), id, at: Date.now() });
-      return sendJSON(res, { id });
-    }
-    const id = String(p[4] || '').replace(/\.png$/, '');
-    if (!ID_RE.test(id)) return err(res, 404, '找不到');
-    const f = path.join(CD, id + '.png'), jf = path.join(CD, id + '.json');
-    if (m === 'GET' && /\.png$/.test(p[4])) { if (!fs.existsSync(f)) return err(res, 404, '找不到'); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
-    if (m === 'PUT' && p.length === 5) { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } const c = readJSON(jf); if (!c) return err(res, 404, '找不到'); writeJSON(jf, { ...c, ...body, id }); return sendJSON(res, { ok: true }); }
-    if (m === 'DELETE' && p.length === 5) { fs.rmSync(f, { force: true }); fs.rmSync(jf, { force: true }); return sendJSON(res, { ok: true }); }
-    if (m === 'POST' && p[5] === 'copy-to') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      const to = String(body.to || ''); if (!ID_RE.test(to) || !projects.exists(to) || !fs.existsSync(f)) return err(res, 400, '請選另一個專案');
-      const nid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), TD = path.join(PROJ, to, 'clips');
-      fs.mkdirSync(TD, { recursive: true }); fs.copyFileSync(f, path.join(TD, nid + '.png')); writeJSON(path.join(TD, nid + '.json'), { ...(readJSON(jf) || {}), id: nid, at: Date.now() });
-      return sendJSON(res, { id: nid });
-    }
-  }
-  // 文獻綜整報告：專案資料夾/synth/<id>.json
-  if (p[1] === 'projects' && p[3] === 'synth' && ID_RE.test(p[2] || '')) {
-    const SD = path.join(PROJ, p[2], 'synth');
-    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
-    if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(SD)).map(r => ({ id: r.id, name: r.name, at: r.at, scope: r.scope, keys: (r.papers || []).length })).sort((a, b) => b.at - a.at));
-    if (p.length === 5 && ID_RE.test(p[4])) {
-      if (m === 'GET') { const r = readJSON(path.join(SD, p[4] + '.json')); return r ? sendJSON(res, r) : err(res, 404, '找不到這份綜整'); }
-      if (m === 'PUT') { let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); } writeJSON(path.join(SD, p[4] + '.json'), { ...body, id: p[4] }); return sendJSON(res, { ok: true }); }
-      if (m === 'DELETE') { fs.rmSync(path.join(SD, p[4] + '.json'), { force: true }); return sendJSON(res, { ok: true }); }
-    }
-  }
+  if (await handleManuscripts(req, res, p, m)) return;
   if (p[1] === 'projects' && ['GET', 'PUT', 'DELETE'].includes(m)) {
     return dispatchJSON(projectRoutes, req, res, p, u);
   }
@@ -1278,116 +1153,8 @@ async function handle(req, res) {
       } catch (e) { return err(res, 400, e.message || '匯出失敗'); }
     }
   }
-  if (p[1] === 'ideas' && p.length === 2) {
-    if (m === 'GET') return sendJSON(res, readJSON(IDEAS()) || { ideas: [] });
-    if (m === 'PUT') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      if (!body || !Array.isArray(body.ideas)) return err(res, 400, '格式錯誤');
-      writeJSON(IDEAS(), { ideas: body.ideas, updatedAt: Date.now() });
-      return sendJSON(res, { ok: true });
-    }
-  }
-  // 各專案稿件裡有預計完成日的待改事項（主頁週行程用）
-  if (p[1] === 'ms-due' && m === 'GET') {
-    const out = [];
-    let ps = []; try { ps = fs.readdirSync(PROJ); } catch (_) { /* 沒有專案 */ }
-    for (const pid of ps) {
-      if (!ID_RE.test(pid)) continue;
-      const ms = readJSON(path.join(PROJ, pid, 'manuscripts', 'ms.json')); if (!ms) continue;
-      const meta = projects.getMeta(pid) || {};
-      for (const t of ms.todos || []) if (t && t.due && (t.st === 'todo' || t.st === 'doing')) out.push({ pid, project: meta.name || '', doc: ((ms.docs || []).find(d => d.id === t.doc) || {}).title || '', id: t.id, text: t.text, sec: t.sec || '', due: t.due, st: t.st });
-    }
-    return sendJSON(res, out);
-  }
-  // 課程教材：上傳／打開／刪除檔案；查連結標題
-  if (p[1] === 'teaching' && p[2] === 'files') {
-    if (m === 'POST' && p[3] === 'restore') return sendJSON(res, { restored: restoreTeachFiles() });
-    const cid = p[3] || '', mid = p[4] || ''; if (!ID_RE.test(cid) || !ID_RE.test(mid)) return err(res, 400, '格式錯誤');
-    if (m === 'POST' && p.length === 5) {
-      const ext = String(u.searchParams.get('ext') || '').toLowerCase(); if (!extOk(ext)) return err(res, 400, '不支援這種檔案');
-      let buf; try { buf = await readRaw(req, 300 * 1024 * 1024); } catch (e) { return err(res, 400, e.message); }
-      const d = path.join(TFILES(), cid); fs.mkdirSync(d, { recursive: true }); const old = tfileOf(cid, mid); if (old) fs.rmSync(old, { force: true });
-      fs.writeFileSync(path.join(d, mid + '.' + ext), buf); return sendJSON(res, { ext, size: buf.length });
-    }
-    const f = tfileOf(cid, mid); if (!f) return err(res, 404, '找不到這個檔案，可能還沒從備份還原');
-    if (m === 'GET') { res.writeHead(200, { 'Content-Type': ({ '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' })[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
-    if (m === 'DELETE') { fs.rmSync(f, { force: true }); return sendJSON(res, { ok: true }); }
-    if (m === 'POST' && p[5] === 'open') { if (!IS_ELECTRON) return err(res, 400, '只有桌面版可以直接打開'); const e2 = await electron.shell.openPath(f); return e2 ? err(res, 400, e2) : sendJSON(res, { ok: true }); }
-  }
-  if (p[1] === 'linkinfo' && m === 'GET') {
-    const url = String(u.searchParams.get('u') || ''); if (!/^https?:\/\//.test(url)) return err(res, 400, '連結格式錯誤');
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 7000);
-    try {
-      if (/(^|\.)youtube\.com\/|youtu\.be\//.test(url)) { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { signal: ac.signal }); if (r.ok) { const j = await r.json(); return sendJSON(res, { title: j.title || '', author: j.author_name || '' }); } }
-      const r = await fetch(url, { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 JavisStudio', 'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8' } });
-      const ct = r.headers.get('content-type') || ''; if (/pdf/.test(ct)) return sendJSON(res, { title: '', pdf: true });
-      const reader = r.body.getReader(); let html = '', n = 0; while (n < 400000) { const { done, value } = await reader.read(); if (done) break; n += value.length; html += Buffer.from(value).toString('utf8'); if (/<\/head>/i.test(html)) break; } try { reader.cancel(); } catch (_) { /* 略過 */ }
-      const dec = x => String(x || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/\s+/g, ' ').trim();
-      const og = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i.exec(html) || /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title/i.exec(html), tt = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-      return sendJSON(res, { title: dec((og && og[1]) || (tt && tt[1]) || '').slice(0, 300) });
-    } catch (_) { return sendJSON(res, { title: '' }); } finally { clearTimeout(tm); }
-  }
-  if (p[1] === 'teaching' && p.length === 2) {
-    if (m === 'GET') return sendJSON(res, readJSON(TEACH()) || { schools: [], terms: [], courses: [], events: [] });
-    if (m === 'PUT') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      if (!body || !Array.isArray(body.terms) || !Array.isArray(body.courses)) return err(res, 400, '格式錯誤');
-      writeJSON(TEACH(), { schools: Array.isArray(body.schools) ? body.schools : [], terms: body.terms, courses: body.courses, events: Array.isArray(body.events) ? body.events : [], updatedAt: Date.now() });
-      return sendJSON(res, { ok: true });
-    }
-  }
-  if (p[1] === 'books') {
-    if (m === 'GET' && p.length === 2) return sendJSON(res, bookList());
-    if (m === 'POST' && p.length === 2) return sendJSON(res, { pid: ensureBooks() });
-    if (m === 'POST' && p.length === 3 && p[2] === 'add') {
-      let buf; try { buf = await readRaw(req, MAX_PDF + 1); } catch (e) { return err(res, 400, e.message); }
-      try { return sendJSON(res, await addBook(buf, decodeURIComponent(u.searchParams.get('name') || ''))); } catch (e) { return err(res, 400, e.message); }
-    }
-    if (m === 'POST' && p.length === 3 && p[2] === 'restore') { // 匯入「書櫃」的備份：書併回書櫃，不另外建專案
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      ensureBooks(); let n = 0;
-      for (const [rid, r] of Object.entries(body.refs || {})) if (ID_RE.test(rid) && r && !projects.hasItem(BOOKS, 'refs', rid)) { projects.saveItem(BOOKS, 'refs', rid, { ...r, id: rid }); n++; }
-      const papers = Object.fromEntries(Object.entries(body.papers || {}).filter(([rid]) => ID_RE.test(rid) && !fs.existsSync(path.join(paperDir(BOOKS, rid), 'paper.json'))));
-      if (body.clips) restoreClips(BOOKS, body.clips);
-      return sendJSON(res, { added: n, found: restorePapers(BOOKS, papers, [], null) });
-    }
-    if (m === 'GET' && p.length === 3 && p[2] === 'cards') {
-      const out = []; for (const b of bookList()) for (const c of readStudy(b.rid).cards) out.push({ ...c, rid: b.rid, book: b.title }); return sendJSON(res, out);
-    }
-    if (m === 'POST' && p.length === 3 && p[2] === 'tocanvas') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      try { noteToCanvas(String(body.pid || ''), String(body.tid || ''), body.text); return sendJSON(res, { ok: true }); } catch (e) { return err(res, 400, e.message); }
-    }
-    const rid = p[2];
-    if (!ID_RE.test(rid || '') || !fs.existsSync(paperDir(BOOKS, rid))) return err(res, 404, '找不到這本書');
-    if (p[3] === 'study') {
-      if (m === 'GET') return sendJSON(res, readStudy(rid));
-      if (m === 'PUT') {
-        let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-        const st = readStudy(rid);
-        if (body.book && typeof body.book === 'object') st.book = { ...st.book, ...body.book };
-        for (const k of ['summary', 'quiz']) if (body[k] && typeof body[k] === 'object') for (const [ch, v] of Object.entries(body[k])) { if (v === null) delete st[k][ch]; else st[k][ch] = v; }
-        if (Array.isArray(body.cards)) st.cards = body.cards.slice(0, 5000);
-        if (body.time && /^\d{4}-\d{2}-\d{2}$/.test(body.time.day) && body.time.secs > 0) st.time[body.time.day] = (st.time[body.time.day] || 0) + Math.min(3600, Math.round(body.time.secs));
-        writeJSON(studyFile(rid), st);
-        if (body.info && typeof body.info === 'object') {
-          const r = projects.getItem(BOOKS, 'refs', rid) || { id: rid };
-          for (const k of ['title', 'authors', 'year', 'publisher']) if (body.info[k] !== undefined) r[k] = String(body.info[k]).slice(0, 400);
-          projects.saveItem(BOOKS, 'refs', rid, r);
-        }
-        return sendJSON(res, st);
-      }
-    }
-    if (m === 'POST' && p[3] === 'cite') {
-      let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      try { return sendJSON(res, bookToProject(rid, String(body.pid || ''), body.ch ? String(body.ch) : '')); } catch (e) { return err(res, 400, e.message); }
-    }
-    if (m === 'DELETE' && p.length === 3) {
-      cancelPaper(BOOKS, rid); const tr = path.join(DATA, 'trash'); fs.mkdirSync(tr, { recursive: true });
-      fs.renameSync(paperDir(BOOKS, rid), path.join(tr, `book-${rid}-${Date.now()}`)); projects.deleteItem(BOOKS, 'refs', rid);
-      return sendJSON(res, { ok: true });
-    }
-  }
+  if (await handleTeaching(req, res, u, p, m)) return;
+  if (p[1] === 'books') return handleBooks(req, res, p, m, u);
   if (m === 'GET' && p[1] === 'claude' && p[2] === 'status') return sendJSON(res, await claudeStatus(u.searchParams.has('force')));
   if (p[1] === 'backup') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, backupStatus());
