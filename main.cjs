@@ -482,9 +482,7 @@ function restoreTrash(id) {
 //   pages/<n>.json   第 n 頁的翻譯（段落對照）
 //   notes.json       劃線與筆記
 //   chat.json        問 AI 的紀錄
-let PDFLib = null;
-const pdflib = () => (PDFLib = PDFLib || require('pdf-lib'));
-const MAX_PDF = 150 * 1024 * 1024;
+const { MAX_PDF, inspectPdf, extractPage } = require('./src/infrastructure/pdf/documents.cjs');
 const paperDir = (pid, rid) => path.join(PROJ, pid, 'papers', rid);
 const readPaper = (pid, rid) => readJSON(path.join(paperDir(pid, rid), 'paper.json'));
 function writePaper(pid, rid, p) { writeJSON(path.join(paperDir(pid, rid), 'paper.json'), { ...p, rid }); return p; }
@@ -537,16 +535,7 @@ function listPapers(pid) {
   return out;
 }
 async function savePdf(pid, rid, buf, source) {
-  if (!buf || buf.length < 8 || buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error('這不是 PDF 檔');
-  if (buf.length > MAX_PDF) throw new Error('PDF 太大（超過 150 MB）');
-  let pages = 0, info = null;
-  try {
-    const doc = await pdflib().PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false }); pages = doc.getPageCount();
-    // PDF 檔內的標題與作者（不翻譯的論文也能先有名字）
-    const t = String(doc.getTitle() || '').trim(), a = String(doc.getAuthor() || '').trim();
-    if (t.length >= 8 && !/^(microsoft word|untitled|arxiv|paper|main|manuscript|\S+\.(pdf|docx?|tex|dvi))/i.test(t)) info = { title: t, authors: a.replace(/\s*(,|\band\b)\s*/g, '; ') };
-  }
-  catch (e) { throw new Error('讀不出這個 PDF：' + e.message); }
+  const { pages, info } = await inspectPdf(buf);
   const d = paperDir(pid, rid);
   cancelPaper(pid, rid);
   fs.rmSync(path.join(d, 'pages'), { recursive: true, force: true });
@@ -685,17 +674,6 @@ function finishCheck(job) {
   p.trans.state = targetPages(p).every(n => done.has(n)) ? 'done' : 'partial';
   writePaper(job.pid, job.rid, p);
 }
-const pdfCache = new Map(); // 同一篇連續翻譯時，不用每頁重新讀整個 PDF
-async function onePagePdf(pid, rid, n) {
-  const key = pid + '/' + rid, f = path.join(paperDir(pid, rid), 'original.pdf');
-  const mt = fs.statSync(f).mtimeMs;
-  let c = pdfCache.get(key);
-  if (!c || c.mt !== mt) { c = { mt, doc: await pdflib().PDFDocument.load(fs.readFileSync(f), { ignoreEncryption: true, updateMetadata: false }) }; pdfCache.set(key, c); if (pdfCache.size > 3) pdfCache.delete(pdfCache.keys().next().value); }
-  const out = await pdflib().PDFDocument.create();
-  const [pg] = await out.copyPages(c.doc, [n - 1]);
-  out.addPage(pg);
-  return Buffer.from(await out.save());
-}
 function transPrompt(p, n) {
   const title = (p.meta && p.meta.title) || p.refTitle || '';
   return `You are translating an academic paper for a researcher in Taiwan.
@@ -740,7 +718,7 @@ async function translatePage(job) {
   const p = readPaper(pid, rid);
   if (!p || job.cancel) return;
   let data;
-  try { data = await onePagePdf(pid, rid, n); } catch (e) { return failPage(job, '讀不出第 ' + n + ' 頁：' + e.message, true); }
+  try { data = await extractPage(path.join(paperDir(pid, rid), 'original.pdf'), n); } catch (e) { return failPage(job, '讀不出第 ' + n + ' 頁：' + e.message, true); }
   let out = '', error = '';
   await runClaude(transPrompt(p, n), 'read', (p.trans && p.trans.model) || '', ev => {
     if (ev.t === 'done') out = ev.text; else if (ev.t === 'error') error = ev.message;

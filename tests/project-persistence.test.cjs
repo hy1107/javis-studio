@@ -12,7 +12,8 @@ process.env.PJ_CONF = root;
 const { handle } = require('../main.cjs');
 
 async function request(method, url, body, expectedStatus = 200) {
-  const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body ?? {}));
+  const req = Readable.from(body === undefined ? [] : [payload]);
   Object.assign(req, { method, url, headers: {} });
   let status;
   let result;
@@ -84,4 +85,23 @@ test('還原專案時保留同 ID 的新專案', async () => {
   assert.equal(project.meta.name, '舊版');
   assert.equal(project.refs.source.title, '已存文獻');
   assert.equal((await request('GET', url)).meta.name, '新版');
+});
+
+test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.setTitle('Reading research papers');
+  doc.setAuthor('Alice, Bob and Claire');
+  doc.addPage();
+  doc.addPage();
+  const bytes = Buffer.from(await doc.save());
+  const url = '/api/projects/research';
+  await request('PUT', url + '/meta', { name: '閱讀' });
+  const upload = url + '/papers/article/pdf?name=article.pdf';
+  const result = await request('POST', upload, bytes);
+  assert.equal(result.pages, 2);
+  assert.deepEqual(result.found, { title: 'Reading research papers', authors: 'Alice; Bob; Claire' });
+  await request('POST', upload, Buffer.from('invalid data'), 400);
+  const original = join(process.env.PJ_DATA, 'projects/research/papers/article/original.pdf');
+  assert.deepEqual(readFileSync(original), bytes);
 });
