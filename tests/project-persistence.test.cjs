@@ -6,7 +6,8 @@ const { join } = require('node:path');
 const { Readable } = require('node:stream');
 
 const root = mkdtempSync(join(tmpdir(), 'javis-projects-'));
-after(() => rmSync(root, { recursive: true, force: true }));
+let storage;
+after(() => { storage?.close(); rmSync(root, { recursive: true, force: true }); });
 process.env.PJ_DATA = join(root, 'data');
 process.env.PJ_CONF = root;
 const { handle } = require('../main.cjs');
@@ -52,9 +53,10 @@ test('不存在的專案無法新增章節或文獻', async () => {
   await request('GET', '/api/projects/missing', undefined, 404);
 });
 
-test('舊專案缺少文獻目錄時仍可讀取，略過暫存檔與損壞的章節', async () => {
+test('舊專案缺少文獻目錄時仍可讀取，略過暫存檔與損壞的章節', async t => {
   const directory = join(process.env.PJ_DATA, 'projects/legacy');
   mkdirSync(join(directory, 'tabs'), { recursive: true });
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const meta = { name: '舊專案', custom: { version: 1 } };
   const tab = { nodes: [], edges: [] };
   writeFileSync(join(directory, 'meta.json'), JSON.stringify(meta));
@@ -70,6 +72,8 @@ test('舊專案缺少文獻目錄時仍可讀取，略過暫存檔與損壞的�
 });
 
 test('還原專案時保留同 ID 的新專案', async () => {
+  storage = require('../main.cjs').initializeStorage();
+  assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/reused';
   await request('PUT', url + '/meta', { name: '舊版' });
   await request('PUT', url + '/refs/source', { title: '已存文獻' });
@@ -297,4 +301,86 @@ test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文�
   assert.equal(await request('GET', destination + '/papers/item'), null);
   const copy = await request('POST', paper + '/copy-to', { to: 'retrycopy' });
   assert.equal(copy.rid, 'item');
+});
+
+test('索引模式下備份與讀回完整章節、文獻', async () => {
+  storage = require('../main.cjs').initializeStorage();
+  assert.equal(storage.status().mode, 'sqlite');
+  const url = '/api/projects/snapshot';
+  await request('PUT', url + '/meta', { name: '快照' });
+  await request('PUT', url + '/tabs/t', { nodes: [{ text: '筆記' }] });
+  await request('PUT', url + '/refs/r', { title: '參考資料' });
+  await request('POST', '/api/backup/set', { dir: join(root, 'backup'), enabled: true });
+  const { files } = await request('GET', '/api/backup/history/snapshot');
+  const saved = await request('GET', '/api/backup/file/snapshot/' + encodeURIComponent(files[0].file));
+  const { meta, tabs, refs } = saved;
+  assert.deepEqual({ meta, tabs, refs }, await request('GET', url));
+  assert.equal(storage.status().mode, 'sqlite');
+});
+
+test('首頁匯入的所有前端模組都能經由 HTTP 路由以 JavaScript 載入', async () => {
+  function get(url) {
+    return new Promise((resolve, reject) => {
+      const req = Object.assign(Readable.from([]), { method: 'GET', url, headers: {} });
+      handle(req, {
+        writeHead(status, headers) { this.status = status; this.headers = headers; },
+        end(buffer) { resolve({ status: this.status, type: this.headers['Content-Type'], body: buffer.toString() }); },
+      }).catch(reject);
+    });
+  }
+  const home = await get('/');
+  const modules = [...home.body.matchAll(/^import .* from '(.+\.mjs)'/gm)];
+  assert.ok(modules.length > 0);
+  for (const [, file] of modules) {
+    const response = await get(new URL(file, 'http://localhost/').pathname);
+    assert.equal(response.status, 200, file);
+    assert.match(response.type, /javascript/, file);
+  }
+});
+
+test('教學教材備份可還原檔案，並保留課程、行程及點子', async () => {
+  const dir = join(root, 'teaching-backup');
+  const teaching = {
+    terms: [{ id: 'term', name: '學期' }],
+    courses: [{ id: 'course', term: 'term', mats: [{ id: 'handout', kind: 'file', file: { ext: 'pdf' } }] }],
+    events: [{ id: 'event', title: '演講' }],
+  };
+  const ideas = [{ id: 'idea', title: '測試點子' }];
+  const file = '/api/teaching/files/course/handout';
+  const content = Buffer.from('%PDF-example');
+  await request('POST', file + '?ext=pdf', content);
+  await request('PUT', '/api/teaching', teaching);
+  await request('PUT', '/api/ideas', { ideas });
+  await request('POST', '/api/backup/set', { dir, enabled: true });
+  await request('DELETE', file);
+  assert.equal((await request('POST', '/api/teaching/files/restore')).restored, 1);
+  assert.deepEqual(readFileSync(join(process.env.PJ_DATA, 'teaching-files/course/handout.pdf')), content);
+  const { readdirSync } = require('node:fs');
+  for (const name of ['教學', '點子']) {
+    const directory = join(dir, name);
+    const snapshot = readdirSync(directory).find(f => f.endsWith('.json'));
+    const record = JSON.parse(readFileSync(join(directory, snapshot)));
+    if (name === '教學') {
+      assert.deepEqual(record.teaching.events, teaching.events);
+      assert.deepEqual(record.teaching.courses, teaching.courses);
+    } else assert.deepEqual(record.ideas.ideas, ideas);
+  }
+});
+
+test('稿件版本、會議記錄和待辦一併寫入專案備份', async () => {
+  const url = '/api/projects/writing';
+  await request('PUT', url + '/meta', { name: '稿件' });
+  const manuscript = {
+    docs: [{ id: 'draft', name: '論文' }],
+    versions: [{ id: 'v1', doc: 'draft' }],
+    meetings: [{ id: 'meeting', text: '第一次討論' }],
+    todos: [{ id: 'todo', text: '待修改' }],
+  };
+  await request('PUT', url + '/ms', manuscript);
+  const stored = await request('GET', url + '/ms');
+  for (const key of Object.keys(manuscript)) assert.deepEqual(stored[key], manuscript[key]);
+  await request('POST', '/api/backup/set', { dir: join(root, 'writing-backup'), enabled: true });
+  const { files } = await request('GET', '/api/backup/history/writing');
+  const saved = await request('GET', '/api/backup/file/writing/' + encodeURIComponent(files[0].file));
+  assert.deepEqual(saved.ms, stored);
 });

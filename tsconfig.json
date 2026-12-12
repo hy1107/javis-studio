@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.cjs", "src/**/*.ts", "src/**/*.tsx"]
+  "include": ["src/**/*.cjs", "src/**/*.ts", "src/**/*.tsx", "e2e/**/*.ts", "playwright.config.ts", "electron.vite.config.ts"]
 }

@@ -24,7 +24,9 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   const root = fs.mkdtempSync(path.join(tmpdir(), 'javis-renderer-'));
   process.env.PJ_DATA = root;
   process.env.PJ_CONF = root;
-  const { handle } = require('../main.cjs');
+  const { handle, initializeStorage } = require('../main.cjs');
+  const storage = initializeStorage();
+  assert.equal(storage.status().mode, 'sqlite');
   const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
   const dom = new JSDOM(html, {
     url: 'http://127.0.0.1:8765/', runScripts: 'outside-only', pretendToBeVisual: true,
@@ -32,6 +34,7 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   const { window } = dom;
   t.after(() => {
     window.close();
+    storage.close();
     fs.rmSync(root, { recursive: true, force: true });
   });
   const errors = [];

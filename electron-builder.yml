@@ -1,0 +1,26 @@
+appId: com.javisstudio.app
+productName: Javis Studio
+directories:
+  output: release
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - main.cjs
+  - icon.png
+  - src/infrastructure/**/*.cjs
+  - src/server/**/*.cjs
+  - web/**/*
+asar: true
+mac:
+  icon: build/icon.icns
+  category: public.app-category.productivity
+  target: dmg
+  identity: null
+win:
+  icon: build/icon.ico
+  target: [portable, nsis]
+portable:
+  artifactName: 'Javis-Studio-${version}-portable.${ext}'
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

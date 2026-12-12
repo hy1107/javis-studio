@@ -445,24 +445,37 @@ Javis Studio 備份/
 ## 給開發者：自己打包
 
 ```
-main.cjs          Electron 主程式＋本機伺服器（127.0.0.1:18765）、資料存放、Claude Code 呼叫、自動備份
-web/index.html    介面（主頁、畫布、文獻庫、閱讀器、匯入匯出）
-src/renderer/     React 畫布工具列，透過 Vite 編譯到 web/generated/
-web/vendor/       離線用的 pdf.js（顯示 PDF）與 KaTeX（顯示公式）
-build/pack.cjs    打包
-build/seticon.cjs 設定 Windows exe 的圖示與版本資訊
-build/icon.icns   Mac 圖示；build/icon.ico Windows 圖示
+src/main/         Electron 視窗、選單、生命週期與 IPC
+src/preload/      受限的桌面操作介面
+main.cjs          本機伺服器與既有業務流程
+src/infrastructure/  SQLite、JSON、Claude CLI 與 PDF
+src/server/       API、備份和翻譯排程
+src/renderer/     React 工具列、頁籤和儲存狀態
+web/              網頁介面、用戶端模組、離線 PDF.js 與 KaTeX
+e2e/              使用獨立暫存資料夾的 Playwright 桌面測試
+electron-builder.yml  Mac 與 Windows 安裝包設定
 ```
 
+使用 Node.js 24，在專案根目錄執行下列指令。
+
 ```bash
-npm ci                               # 安裝鎖定版本並建置前端
-npm run build:renderer               # 修改 React 元件後重建
-npm run typecheck                    # 檢查新模組的型別
-npm test                             # 含暫存資料夾與 jsdom 整合測試
-node build/pack.cjs darwin arm64     # → out/Javis Studio-darwin-arm64/Javis Studio.app
-node build/pack.cjs win32 x64        # → out/Javis Studio-win32-x64/
-node build/seticon.cjs "out/Javis Studio-win32-x64/Javis Studio.exe"
+npm ci
+npm run dev             # 開發模式
+npm run build           # 型別檢查、前端、主程序與 preload
+npm run preview         # 啟動最近一次建置
+npm test                # 單元、路由、資料庫與 jsdom 整合測試
+npm run test:e2e        # 重建並啟動 Electron，使用隔離的測試資料
+npm run package:mac     # 在 Mac 建置目前架構的 DMG
+npm run package:win     # 建置 Windows x64 免安裝版與 NSIS 安裝包
 ```
+
+安裝包寫入 `release/`，本機打包不會自動發布。首次使用需要下載 Electron 和平台工具。React 模組由 Vite 編譯，修改後可執行 `npm run build:renderer` 並重載視窗。既有 HTTP 介面保留給瀏覽器、PDF 串流與資料操作。
+
+### 專案儲存與回復
+
+新版在資料目錄建立 `projects.sqlite`。啟動時會比對 JSON 並套用離線變更，包含舊版刪除的章節和文獻。儲存時先開始 SQLite 交易，寫入 JSON 相容副本後才提交。PDF、譯文、筆記、稿件及教學等仍使用原本的檔案。請勿在兩個版本同時編輯同一份資料。
+
+升級前請關閉程式，複製完整資料目錄及設定檔至獨立位置。若資料庫檢查失敗，程式會切回 JSON 並於備份設定顯示警告。請先保留原始檔與資料庫，再處理有問題的檔案。需要切回舊版時，關閉新版後使用相容 JSON，或以 `PJ_STORAGE=json npm start` 進行診斷。若要還原升級前的狀態，先將現有資料移到另一處，再放回升級前的完整副本。
 
 使用 Node.js 24 執行 `npm run verify:migration -- /path/to/data/projects`，可在記憶體 SQLite 逐筆比對專案資訊、章節及文獻。演練只讀取來源，PDF、筆記與譯文留在原資料夾。
 

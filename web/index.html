@@ -396,7 +396,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
  <button id="newProj" class="ghost hmo">＋ 新增專案</button>
  <button id="homeAddPaper" class="ghost hmo" style="display:none">＋ 加入論文</button>
  <span class="sp"></span>
- <span id="stat" class="stat">連線中…</span>
+ <span id="saveStatus" style="display:contents">連線中…</span>
  <button id="setBtn" class="ghost ib" style="display:none" title="Javis Studio 設定：自動備份、Claude Code、模型、資料位置"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>設定</span></button>
  <button id="impBtn"></button>
  <button id="nlmBtn" class="cvo" style="display:none" title="NotebookLM：筆記本連結、匯出素材包">NotebookLM</button>
@@ -576,8 +576,8 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar } from './generated/canvas-toolbar.mjs';
-import { apiJ, apiStore } from './api/projects.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus } from './generated/canvas-toolbar.mjs';
+import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
 {
@@ -653,7 +653,7 @@ const localDownloads={async save({filename,data}){const b=data instanceof Blob?d
 async function saveFile(filename,data){if(!downloads)throw{message:'這個檢視無法下載檔案'};return downloads.save({filename,data})}
 let homePapers=[],hpQ='',hpProj='all',hpSt='all',hpSort=(()=>{try{return localStorage.getItem('pj-hp-sort')||'opened'}catch(_){return'opened'}})(),rdFromHome=false,view='canvas',opening=false,homeStats={},homeBk=null,homeTrash=[],store=null,projects=[],P=null,tid=null,sel=null,zoom=1,sample=null,downloads=null,sug=null,editing=false;
 const canvasHistory = createHistory();
-const stat=(t,c='')=>{const s=$('#stat');s.textContent=t;s.className='stat '+c};
+const stat=mountSaveStatus($('#saveStatus'));
 const {dirty, touch, saveNotes, flush, hasPending} = createAutosave({
   currentProject: () => P,
   currentStore: () => store,
@@ -717,11 +717,11 @@ function renderTop(){$('.app').classList.toggle('home',!P&&!opening);$('.app').c
  const ib=$('#impBtn');ib.textContent=P?'匯入流程圖':'匯入專案';ib.title=P?'把 draw.io 流程圖或 md 文件轉成泡泡，加到這個專案':'選 .json 備份檔，把專案還原回來';
  $('#projName').disabled=!P||!!(P&&P.meta.inbox);const ib2=!!(P&&P.meta.inbox);['#impBtn','#expBtn'].forEach(s=>{const e=$(s);if(e)e.style.display=ib2?'none':''});$('#projName').querySelector('svg').style.display=ib2?'none':'';
  {const nb=$('#nlmBtn');if(nb)nb.style.display=LOCAL&&P&&!P.meta.idea?'':'none'}const hap=$('#homeAddPaper');if(hap)hap.style.display=LOCAL&&store&&homeMode==='research'?'':'none';const np=$('#newProj');if(np)np.style.display=homeMode!=='research'&&LOCAL?'none':'';const sw=$('#hSw');if(sw){sw.style.display=LOCAL&&store?'':'none';sw.querySelectorAll('[data-hm]').forEach(b=>b.classList.toggle('on',b.dataset.hm===homeMode))}$('#libBtn').disabled=!P;$('#expBtn').disabled=!P;$('#impBtn').disabled=!store;$('#refCount').textContent=P?Object.keys(P.refs).length:''}
-function renderTabs(){const el=$('#tabs');if(!P){el.innerHTML='';return}const np=Object.values(papers).filter(s=>s.hasPdf).length;
- if(P.meta.inbox){el.innerHTML=`<button class="tab papt on" data-tab="@papers"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>論文${np?`<span class="pc2">${np}</span>`:''}</button>`;return}
- if(P.meta.idea){el.innerHTML=`<button class="tab papt" data-tab="@idea">‹ 回到點子</button><span class="tsep"></span><div class="tscroll" id="tscroll">${P.meta.tabs.map(t=>`<button class="tab${view==='canvas'&&t.id===tid?' on':''}" data-tab="${esc(t.id)}"><span class="tname">${esc(t.name||'未命名')}</span></button>`).join('')}</div>`;return}
- const sj=(P.meta.submit&&P.meta.submit.target)||'';
- el.innerHTML=(LOCAL?`<button class="tab papt${view==='papers'?' on':''}" data-tab="@papers" title="加入論文 PDF、翻譯、閱讀"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>論文${np?`<span class="pc2">${np}</span>`:''}</button>`:'')+(LOCAL?`<button class="tab papt${view==='submit'?' on':''}" data-tab="@submit" title="${sj?'目標期刊：'+esc(sj):'推薦投稿期刊、找該期刊的相關文章'}"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>投稿</button><button class="tab papt${view==='ms'?' on':''}" data-tab="@ms" title="正在寫的論文：版本、老師的修訂、討論紀錄"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>稿件</button>`:'')+(LOCAL?'<span class="tsep"></span>':'')+'<div class="tscroll" id="tscroll">'+P.meta.tabs.map(t=>`<button class="tab${view==='canvas'&&t.id===tid?' on':''}" data-tab="${esc(t.id)}" title="${esc([t.sec,t.name].filter(Boolean).join(' '))}（點兩下可以改名）">${t.sec?`<b>${esc(t.sec)}</b>`:''}<span class="tname">${esc(t.name||'未命名')}</span><span class="ts ${TST[t.status]?t.status:'plan'}" title="${TST[t.status]||TST.plan}"></span>${P.meta.tabs.length>1?`<span class="tclose" data-tclose="${esc(t.id)}" role="button" tabindex="-1" aria-label="刪除頁籤 ${esc(t.name||'未命名')}" title="刪除這個頁籤">×</span>`:''}</button>`).join('')+'</div><div class="tright"><button class="tab" data-tab="+" aria-label="新增頁籤">＋ 新頁籤</button>'+(P.meta.tabs.length>3?`<button class="tab tall" id="tabAll" title="所有頁籤" aria-label="所有頁籤（${P.meta.tabs.length}）">${P.meta.tabs.length}<svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`:'')+'</div>';
+const updateTabs = mountTabs($('#tabs'));
+function renderTabs(){
+ if(!P)return updateTabs(null);
+ updateTabs({meta:P.meta,current:tid,view,local:LOCAL,count:Object.values(papers).filter(s=>s.hasPdf).length,statuses:TST});
+ if(P.meta.inbox||P.meta.idea)return;
  const sc=$('#tscroll');if(sc){const on=sc.querySelector('.tab.on');if(on){const l=on.offsetLeft,r=l+on.offsetWidth;if(l<sc.scrollLeft||r>sc.scrollLeft+sc.clientWidth)sc.scrollLeft=Math.max(0,l-sc.clientWidth/2+on.offsetWidth/2)}
   sc.onwheel=e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&sc.scrollWidth>sc.clientWidth){e.preventDefault();sc.scrollLeft+=e.deltaY}};const upd=()=>{sc.classList.toggle('mfl',sc.scrollLeft>2);sc.classList.toggle('mfr',sc.scrollLeft+sc.clientWidth<sc.scrollWidth-2)};sc.onscroll=upd;upd()}
  const ta=$('#tabAll');ta&&(ta.onclick=e=>{e.stopPropagation();closeMenu();const d=document.createElement('div');d.className='menu';d.id='pmenu';d.style.maxHeight='60vh';d.style.overflow='auto';
@@ -1588,12 +1588,13 @@ async function openHistory(p){openModal(`${head('歷史版本',esc(p.name||'未�
 async function claudeCheck(force){try{claudeSt=await apiJ('GET','/api/claude/status'+(force?'?force=1':''))}catch(_){claudeSt={found:false}}sample=claudeSt.found?localSample:null;if(P)renderInspector();else if(!opening)renderHome();return claudeSt}
 const fmtAgo=t=>{if(!t)return'從來沒有';const s=(Date.now()-t)/1000;if(s<90)return'剛剛';if(s<3600)return Math.round(s/60)+' 分鐘前';if(s<86400)return Math.round(s/3600)+' 小時前';return Math.round(s/86400)+' 天前'};
 async function bkRender(){const body=$('#bkBody'),pill=$('#bkPill');if(!body)return;let s;try{s=await apiJ('GET','/api/backup')}catch(_){body.innerHTML='<p class="hint">讀不到備份設定。</p>';return}
+ const storageInfo=s.storage?.warning?`<div class="warnbox">SQLite 暫停使用，編輯仍會存入 JSON。請檢查下列問題後重新啟動。<br>${esc(s.storage.warning)}</div>`:`<p class="hint">專案儲存 · ${s.storage?.mode==='sqlite'?'SQLite 與 JSON 相容副本':'JSON 檔案'}</p>`;
  const bad=s.lastError,ok=s.enabled&&s.dir&&!bad;pill.className='pill '+(ok?(Date.now()-s.last>7*864e5?'draft':'ok'):s.enabled?'none':'draft');pill.textContent=ok?'已開啟':bad?'失敗':'未開啟';
- if(!s.enabled||!s.dir){const sug=s.dir||s.suggested;body.innerHTML=`<p class="hint">每個專案有自己的備份資料夾（用專案名稱命名）。每天檢查一次，有改過的專案才會多存一份，每個專案保留最近 ${s.keep} 份。建議放在${!s.dir&&s.suggestedKind==='icloud'?' iCloud 雲碟，電腦壞掉時也能從雲端拿回來':!s.dir&&s.suggestedKind==='onedrive'?' OneDrive，電腦壞掉時也能從雲端拿回來':'雲端同步的資料夾或外接硬碟'}。</p>
+ if(!s.enabled||!s.dir){const sug=s.dir||s.suggested;body.innerHTML=storageInfo+`<p class="hint">每個專案有自己的備份資料夾（用專案名稱命名）。每天檢查一次，有改過的專案才會多存一份，每個專案保留最近 ${s.keep} 份。建議放在${!s.dir&&s.suggestedKind==='icloud'?' iCloud 雲碟，電腦壞掉時也能從雲端拿回來':!s.dir&&s.suggestedKind==='onedrive'?' OneDrive，電腦壞掉時也能從雲端拿回來':'雲端同步的資料夾或外接硬碟'}。</p>
   <p class="mono" style="font-size:13px;overflow-wrap:anywhere" id="bkSug">${esc(sug)}</p><div class="row"><button class="pri" id="bkOn">用這個資料夾開啟自動備份</button>${s.canChoose?'<button id="bkPick">選別的資料夾</button>':''}</div><p class="msg" id="bkMsg"></p>`;
   let chosen=sug;$('#bkOn').onclick=async()=>{try{await apiJ('POST','/api/backup/set',{dir:chosen,enabled:true});bkRender();bkReminder()}catch(er){const m=$('#bkMsg');m.style.color='var(--bad)';m.textContent=er.message}};
   const pk=$('#bkPick');pk&&(pk.onclick=async()=>{const r=await apiJ('POST','/api/backup/choose',{}).catch(()=>({canceled:true}));if(!r.canceled){chosen=r.path;$('#bkSug').textContent=chosen}});return}
- const np=Object.keys(s.projects||{}).length;body.innerHTML=`<p class="hint">每個專案一個資料夾。每天第一次打開時檢查，有改過的專案才會多存一份；一直開著的話每小時檢查一次。每個專案保留最近 <b>${s.keep}</b> 份，目前有 ${np} 個專案有備份。</p>
+ const np=Object.keys(s.projects||{}).length;body.innerHTML=storageInfo+`<p class="hint">每個專案一個資料夾。每天第一次打開時檢查，有改過的專案才會多存一份；一直開著的話每小時檢查一次。每個專案保留最近 <b>${s.keep}</b> 份，目前有 ${np} 個專案有備份。</p>
  <label class="chk"><input type="checkbox" id="bkBookPdf" ${s.bookPdfs?'checked':''}><span>備份書櫃裡的書（PDF 檔）<span class="hint">　書通常 10–50 MB；關掉的話只備份筆記、章節重點、測驗和概念卡。</span></span></label>
   <p class="mono" style="font-size:13px;overflow-wrap:anywhere">${esc(s.dir)}</p><p class="hint">上次檢查：<b>${fmtAgo(s.last)}</b></p>${bad?`<div class="warnbox">上次備份失敗：${esc(bad)}</div>`:''}
   <div class="row"><button class="pri" id="bkNow">立即備份</button>${s.canChoose?'<button id="bkPick">換資料夾</button><button class="ghost" id="bkRev">打開備份資料夾</button>':''}<button class="ghost" id="bkOff">關閉自動備份</button></div><p class="msg" id="bkMsg"></p>

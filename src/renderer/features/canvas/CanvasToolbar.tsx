@@ -33,3 +33,5 @@ export function mountToolbar(container: HTMLElement) {
   const root = createRoot(container);
   return (props: ToolbarProps | null) => root.render(props && <CanvasToolbar {...props} />);
 }
+export { mountTabs } from '../projects/ProjectTabs';
+export { mountSaveStatus } from '../projects/SaveStatus';

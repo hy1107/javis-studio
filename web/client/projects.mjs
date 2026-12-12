@@ -1,4 +1,10 @@
 export async function apiJ(method, url, body) {
+  const desktop = globalThis.javis;
+  if (desktop) {
+    if (method === 'GET' && url === '/api/info') return desktop.info();
+    if (method === 'POST' && url === '/api/reveal') return desktop.reveal();
+    if (method === 'POST' && url === '/api/backup/choose') return desktop.chooseBackup();
+  }
   const response = await fetch(url, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },

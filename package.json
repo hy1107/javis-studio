@@ -1,9 +1,9 @@
 {
   "name": "javis-studio",
   "productName": "Javis Studio",
-  "version": "1.12.0",
+  "version": "2.0.0-beta.1",
   "description": "研究、閱讀與教學的工作室",
-  "main": "main.cjs",
+  "main": "out/main/index.js",
   "author": "Javis Studio",
   "license": "MIT",
   "private": true,
@@ -11,9 +11,16 @@
     "prepare": "npm run build:renderer",
     "build:renderer": "vite build",
     "pretest": "npm run build:renderer",
-    "test": "node --experimental-vm-modules --test",
+    "test": "node --experimental-vm-modules --test \"tests/*.test.*\"",
     "verify:migration": "node src/infrastructure/database/project-migration.cjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && npm run preview",
+    "dev": "npm run build:renderer && electron-vite dev --ignoreConfigWarning",
+    "build": "npm run typecheck && npm run build:renderer && electron-vite build --ignoreConfigWarning",
+    "preview": "electron-vite preview",
+    "test:e2e": "npm run build && playwright test",
+    "package:mac": "node build/pack.cjs darwin",
+    "package:win": "node build/pack.cjs win32 x64"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -22,11 +29,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "22.20.8",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^3.1.0",
     "jsdom": "26.1.0",
     "pe-library": "^2.0.3",
     "react": "19.3.1",

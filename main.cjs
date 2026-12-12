@@ -67,6 +67,16 @@ const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/j
 
 const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.cjs');
 const projects = createProjectRepository(PROJ);
+let storage;
+function initializeStorage() {
+  if (!storage) {
+    fs.mkdirSync(PROJ, { recursive: true });
+    storage = require('./src/infrastructure/database/sqlite-projects.cjs').openProjects(PROJ);
+    Object.assign(projects, storage.repository);
+    app?.once('will-quit', storage.close);
+  }
+  return storage;
+}
 const projectRoutes = createProjectRoutes(projects, homeList);
 
 // ---------------- 自動備份（每個專案一個資料夾） ----------------
@@ -171,7 +181,7 @@ function backupProject(pid, force) {
   return { pid, file: name, folder };
 }
 const { makeBackup, backupIfDue } = createBackupService({
-  settings: bk, save: saveConf, list: projects.list, backupProject, backupTeaching, backupIdeas, purgeTrash,
+  settings: bk, save: saveConf, list: () => projects.list(), backupProject, backupTeaching, backupIdeas, purgeTrash,
 });
 
 // 教學（學期、課程、每週安排）：備份資料夾/教學/教學 日期.json，有改才多存一份
@@ -222,7 +232,7 @@ function backupStatus() {
   let old = 0; try { old = b.dir ? fs.readdirSync(b.dir).filter(f => BK_OLD_RE.test(f)).length : 0; } catch (_) { /* 略過 */ }
   const per = {};
   for (const [pid, r] of Object.entries(b.projects)) per[pid] = { last: r.last || 0, folder: r.folder || '' };
-  return { enabled: !!b.enabled, dir: b.dir, keep: b.keep, bookPdfs: b.bookPdfs !== false, last: b.last, lastError: b.lastError, projects: per, oldFull: old, suggested: s.dir, suggestedKind: s.kind, canChoose: IS_ELECTRON };
+  return { storage: storage?.status(), enabled: !!b.enabled, dir: b.dir, keep: b.keep, bookPdfs: b.bookPdfs !== false, last: b.last, lastError: b.lastError, projects: per, oldFull: old, suggested: s.dir, suggestedKind: s.kind, canChoose: IS_ELECTRON };
 }
 // 某個專案的所有備份（新到舊），附上當時的大小
 function projectHistory(pid) {
@@ -297,13 +307,14 @@ function restoreTrash(id) {
   const destination = path.join(PROJ, pid);
   fs.renameSync(source, destination);
   try {
-    const meta = projects.getMeta(pid);
+    const meta = readJSON(path.join(destination, 'meta.json'));
     if (!meta) throw new Error('專案資料讀取失敗');
     projects.saveMeta(pid, { ...meta, updatedAt: Date.now() });
   } catch (error) {
     fs.renameSync(destination, source);
     throw error;
   }
+  storage?.refresh();
   return pid;
 }
 
@@ -1439,7 +1450,7 @@ async function handle(req, res) {
 }
 
 function startServer(port) {
-  fs.mkdirSync(PROJ, { recursive: true });
+  initializeStorage();
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => handle(req, res).catch(e => { try { err(res, 500, String(e.message || e)); } catch (_) { /* 已送出 */ } }));
     srv.on('error', reject);
@@ -1447,62 +1458,11 @@ function startServer(port) {
   });
 }
 
-// ---------------- 桌面視窗 ----------------
-const DESKTOP_PORT = 18765; // 固定連接埠：瀏覽器記住的設定（例如上次開的專案）才會保留
-
-function buildMenu() {
-  const { Menu } = electron;
-  const isMac = process.platform === 'darwin';
-  const tpl = [
-    ...(isMac ? [{ label: 'Javis Studio', submenu: [{ role: 'about', label: '關於 Javis Studio' }, { type: 'separator' }, { role: 'hide', label: '隱藏 Javis Studio' }, { role: 'hideOthers', label: '隱藏其他' }, { type: 'separator' }, { role: 'quit', label: '結束 Javis Studio' }] }] : []),
-    { label: '編輯', submenu: [{ role: 'undo', label: '還原' }, { role: 'redo', label: '重做' }, { type: 'separator' }, { role: 'cut', label: '剪下' }, { role: 'copy', label: '拷貝' }, { role: 'paste', label: '貼上' }, { role: 'selectAll', label: '全選' }] },
-    { label: '顯示', submenu: [{ role: 'reload', label: '重新載入' }, { role: 'resetZoom', label: '實際大小' }, { role: 'zoomIn', label: '放大' }, { role: 'zoomOut', label: '縮小' }, { type: 'separator' }, { role: 'togglefullscreen', label: '全螢幕' }, { role: 'toggleDevTools', label: '開發者工具' }] },
-    { label: '資料', submenu: [{ label: process.platform === 'darwin' ? '在 Finder 中顯示資料夾' : '打開資料夾', click: () => { fs.mkdirSync(DATA, { recursive: true }); electron.shell.openPath(DATA); } }] },
-    { label: '視窗', submenu: [{ role: 'minimize', label: '縮到最小' }, { role: 'zoom', label: '縮放' }, ...(isMac ? [{ role: 'front', label: '全部移到最前' }] : [{ role: 'close', label: '關閉' }])] },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
-}
-
-function createWindow(port) {
-  const { BrowserWindow, shell } = electron;
-  const win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 900, minHeight: 600, title: 'Javis Studio', backgroundColor: '#f4f1ec', show: false,
-    ...(process.platform === 'darwin' ? {} : { icon: path.join(__dirname, 'icon.png') }),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
-  });
-  const home = `http://127.0.0.1:${port}/`;
-  win.once('ready-to-show', () => win.show());
-  // 文獻連結等外部網址交給預設瀏覽器打開
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); } });
-  win.loadURL(home);
-  return win;
-}
-
-if (IS_ELECTRON) {
-  if (!app.requestSingleInstanceLock()) { app.quit(); }
-  else {
-    let win = null, port = 0;
-    app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-    app.whenReady().then(async () => {
-      setTimeout(backupIfDue, 15000);              // 打開後稍等一下再檢查要不要備份
-      setTimeout(resumeTranslations, 5000);        // 上次沒翻完的論文接著翻
-      setInterval(backupIfDue, 3600 * 1000);       // 一直開著的話每小時檢查一次
-      buildMenu();
-      loginShellPath(); // 先在背景取得 PATH
-      try { port = await startServer(DESKTOP_PORT); } catch (_) { port = await startServer(0); }
-      win = createWindow(port);
-      win.on('closed', () => { win = null; });
-      app.on('activate', () => { if (!win) { win = createWindow(port); win.on('closed', () => { win = null; }); } });
-    });
-    // 關掉視窗就完全結束（Mac 也是），更新時才不會有舊版留在背景；沒翻完的論文下次打開會接著翻
-    app.on('window-all-closed', () => app.quit());
-  }
-} else if (require.main === module) {
+if (!IS_ELECTRON && require.main === module) {
   // 不經 Electron 直接用 node 執行（測試用）：node main.cjs [port]
   if (process.env.PJ_BK_TEST) setTimeout(backupIfDue, 500);
   setTimeout(resumeTranslations, 1000);
   startServer(Number(process.argv[2]) || 8765).then(p => console.log('Javis Studio 伺服器：http://127.0.0.1:' + p + '\n資料：' + DATA));
 }
 
-module.exports = { startServer, handle };
+module.exports = { startServer, handle, initializeStorage, DATA, backupIfDue, resumeTranslations, loginShellPath };
