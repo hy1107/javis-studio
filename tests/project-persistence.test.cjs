@@ -229,3 +229,72 @@ test('論文閱讀紀錄、劃線、問答和擷取資料可讀回，錯誤請�
   assert.equal(await request('GET', paper), null);
   await request('PUT', paper + '/state', { status: 'read' }, 404);
 });
+
+test('跨專案複製時解決文獻 ID 和引用代號衝突，保留雙方原稿', async () => {
+  const source = '/api/projects/from';
+  const destination = '/api/projects/to';
+  for (const url of [source, destination]) {
+    await request('PUT', url + '/meta', { name: url });
+    await request('PUT', url + '/refs/ref', { key: 'article', title: url });
+  }
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const article = source + '/papers/ref';
+  await request('POST', article + '/pdf', Buffer.from(await doc.save()));
+  const notes = { highlights: [{ text: '註記' }] };
+  await request('PUT', article + '/notes', notes);
+  const { rid } = await request('POST', article + '/copy-to', { to: 'to' });
+  assert.notEqual(rid, 'ref');
+  const { refs } = await request('GET', destination);
+  assert.equal(refs.ref.title, destination);
+  assert.equal(refs[rid].key, 'article_2');
+  assert.equal(refs[rid].title, source);
+  assert.deepEqual((await request('GET', destination + '/papers/' + rid)).notes, notes);
+  assert.deepEqual((await request('GET', article)).notes, notes);
+});
+
+test('書櫃更新書目後，可引用到專案並將概念卡加入指定章節', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const { rid } = await request('POST', '/api/books/add?name=book.pdf', Buffer.from(await doc.save()));
+  const book = '/api/books/' + rid;
+  await request('PUT', book + '/study', { info: { title: '研究設計', authors: 'A. Lee' } });
+  const project = '/api/projects/citing';
+  await request('PUT', project + '/meta', { name: '研究' });
+  await request('PUT', project + '/tabs/first', { nodes: [], edges: [] });
+  const { id } = await request('POST', book + '/cite', { pid: 'citing' });
+  await request('POST', '/api/books/tocanvas', { pid: 'citing', tid: 'first', text: '觀念' });
+  const data = await request('GET', project);
+  assert.equal(data.refs[id].title, '研究設計');
+  assert.equal(data.tabs.first.notes[0].text, '觀念');
+  assert.equal(data.tabs.first.notes[0].ai, true);
+  await request('DELETE', book);
+  assert.equal((await request('GET', project)).refs[id].title, '研究設計');
+});
+
+test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文獻 ID', async t => {
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const source = '/api/projects/original';
+  const destination = '/api/projects/retrycopy';
+  await request('PUT', source + '/meta', { name: '起點' });
+  await request('PUT', destination + '/meta', { name: '終點' });
+  await request('PUT', source + '/refs/item', { key: 'item' });
+  const paper = source + '/papers/item';
+  await request('POST', paper + '/pdf', Buffer.from(await doc.save()));
+  const fs = require('node:fs');
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === join(process.env.PJ_DATA, 'projects/retrycopy/meta.json')) throw new Error('測試寫入失敗');
+    return rename(from, to);
+  });
+  await request('POST', paper + '/copy-to', { to: 'retrycopy' }, 400);
+  fault.mock.restore();
+  assert.deepEqual((await request('GET', destination)).refs, {});
+  assert.equal(await request('GET', destination + '/papers/item'), null);
+  const copy = await request('POST', paper + '/copy-to', { to: 'retrycopy' });
+  assert.equal(copy.rid, 'item');
+});

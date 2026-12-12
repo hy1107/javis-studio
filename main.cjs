@@ -99,9 +99,9 @@ function safeName(s) {
 }
 function projectData(pid) {
   const d = path.join(PROJ, pid);
-  const meta = readJSON(path.join(d, 'meta.json'));
-  if (!meta) return null;
-  const out = { meta: { ...meta, id: pid }, tabs: listDir(path.join(d, 'tabs')), refs: listDir(path.join(d, 'refs')) };
+  const project = projects.load(pid);
+  if (!project) return null;
+  const out = { ...project, meta: { ...project.meta, id: pid } };
   const papers = paperSmall(pid);
   if (Object.keys(papers).length) out.papers = papers;
   const synth = listDir(path.join(d, 'synth'));
@@ -226,7 +226,7 @@ function backupStatus() {
 }
 // 某個專案的所有備份（新到舊），附上當時的大小
 function projectHistory(pid) {
-  const b = bk(), meta = readJSON(path.join(PROJ, pid, 'meta.json'));
+  const b = bk(), meta = projects.getMeta(pid);
   if (!b.dir) return { files: [] };
   const folder = projectFolder(b.dir, pid, meta ? meta.name : '', false) || (b.projects[pid] || {}).folder || '';
   const dir = folder ? path.join(b.dir, folder) : '';
@@ -241,7 +241,7 @@ function projectHistory(pid) {
 function readBackupFile(pid, file) {
   const b = bk(), rec = b.projects[pid] || {};
   if (!b.dir || !BK_FILE_RE.test(file) || file.includes('/') || file.includes('\\')) return null;
-  const meta = readJSON(path.join(PROJ, pid, 'meta.json'));
+  const meta = projects.getMeta(pid);
   const folder = projectFolder(b.dir, pid, meta ? meta.name : '', false) || rec.folder;
   if (!folder || markOf(path.join(b.dir, folder)) !== pid) return null;
   return readJSON(path.join(b.dir, folder, file));
@@ -293,9 +293,17 @@ function restoreTrash(id) {
   if (!t) throw new Error('找不到這個專案');
   let pid = t.pid;
   if (!ID_RE.test(pid) || fs.existsSync(path.join(PROJ, pid))) pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  fs.renameSync(path.join(TRASH, id), path.join(PROJ, pid));
-  const mp = path.join(PROJ, pid, 'meta.json'), meta = readJSON(mp);
-  writeJSON(mp, { ...meta, id: pid, updatedAt: Date.now() });
+  const source = path.join(TRASH, id);
+  const destination = path.join(PROJ, pid);
+  fs.renameSync(source, destination);
+  try {
+    const meta = projects.getMeta(pid);
+    if (!meta) throw new Error('專案資料讀取失敗');
+    projects.saveMeta(pid, { ...meta, updatedAt: Date.now() });
+  } catch (error) {
+    fs.renameSync(destination, source);
+    throw error;
+  }
   return pid;
 }
 
@@ -712,7 +720,10 @@ function docxBuild(blocks) {
 const blocksText = bl => bl.filter(b => b && String(b.t || '').trim()).map(b => b.s === 'h1' ? `# ${b.t}` : b.s === 'h2' ? `\n## ${b.t}` : b.s === 'h3' ? `\n### ${b.t}` : b.s === 'li' ? `- ${b.t}` : b.s === 'q' ? `> ${String(b.t).replace(/\n/g, '\n> ')}` : b.t).join('\n');
 const nlmToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const refLine = r => [r.authors, r.year ? `(${r.year})` : '', r.title, r.venue].filter(Boolean).join('. ');
-function projRefs(pid) { const out = {}; const d = path.join(PROJ, pid, 'refs'); for (const f of (fs.existsSync(d) ? fs.readdirSync(d) : [])) { if (!f.endsWith('.json')) continue; const r = readJSON(path.join(d, f)); if (r && r.id) out[r.id] = r; } return out; }
+function projRefs(pid) {
+  const refs = Object.values(projects.items(pid, 'refs'));
+  return Object.fromEntries(refs.filter(ref => ref.id).map(ref => [ref.id, ref]));
+}
 function hlBlocks(hs) {
   const out = [];
   for (const h of (hs || []).slice().sort((a, b) => (a.page || 0) - (b.page || 0))) {
@@ -725,7 +736,7 @@ function hlBlocks(hs) {
   return out;
 }
 function nlmProjectNotes(pid, rids) {
-  const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {}, refs = projRefs(pid);
+  const meta = projects.getMeta(pid) || {}, refs = projRefs(pid);
   const bl = [{ s: 'h1', t: `${meta.name || '專案'}：我的閱讀筆記` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
   if (meta.topic) bl.push({ s: 'p', t: `研究主題：${meta.topic}` });
   for (const rid of rids) {
@@ -737,14 +748,14 @@ function nlmProjectNotes(pid, rids) {
 }
 const NTYPE = { data: '資料來源', process: '元件／模組', model: '模型／方法', output: '產出', decision: '決策點' };
 function nlmProjectStruct(pid) {
-  const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {}, refs = projRefs(pid), byKey = {};
+  const meta = projects.getMeta(pid) || {}, refs = projRefs(pid), byKey = {};
   Object.values(refs).forEach(r => { byKey[r.key] = r; byKey[r.id] = r; });
   const cite = k => { const r = byKey[k]; if (!r) return k; const a = String(r.authors || '').split(/;|,| and /)[0].trim().split(' ').pop(); return `${a || r.title}${r.year ? ' ' + r.year : ''}`; };
   const bl = [{ s: 'h1', t: `${meta.name || '專案'}：研究架構` }, { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` }];
   if (meta.topic) bl.push({ s: 'p', t: `研究主題：${meta.topic}` });
   if (meta.journal || meta.target) bl.push({ s: 'p', t: `目標期刊：${meta.journal || meta.target}` });
   for (const tb of meta.tabs || []) {
-    const t = readJSON(path.join(PROJ, pid, 'tabs', tb.id + '.json')) || {};
+    const t = projects.getItem(pid, 'tabs', tb.id) || {};
     bl.push({ s: 'h2', t: [tb.sec, tb.name].filter(Boolean).join(' ') || '頁籤' });
     if (t.goal) bl.push({ s: 'p', t: `這一節要說明：${t.goal}` });
     const ns = (t.nodes || []).slice().sort((a, b) => (a.x || 0) - (b.x || 0) || (a.y || 0) - (b.y || 0));
@@ -861,7 +872,7 @@ function allPapers() {
   const out = [];
   for (const meta of projects.list()) {
     if (meta.books) continue;
-    const refs = listDir(path.join(PROJ, meta.id, 'refs'));
+    const refs = projects.items(meta.id, 'refs');
     for (const [rid, s] of Object.entries(listPapers(meta.id))) {
       if (!s.hasPdf) continue;
       const r = refs[rid] || {}, p = readPaper(meta.id, rid) || {};
@@ -875,22 +886,20 @@ function allPapers() {
 // 「未分專案」：還沒決定放哪個專案的論文，存在一個特別的專案裡
 const INBOX = 'inbox';
 function ensureInbox() {
-  const f = path.join(PROJ, INBOX, 'meta.json');
-  if (!fs.existsSync(f)) writeJSON(f, { id: INBOX, name: '未分專案', inbox: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
+  if (!projects.exists(INBOX)) projects.saveMeta(INBOX, { id: INBOX, name: '未分專案', inbox: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
   return INBOX;
 }
 // 書櫃：書也存成一個隱藏的「專案」，每本書用論文的格式存，沿用閱讀器、翻譯、筆記、備份
 const BOOKS = 'books';
 function ensureBooks() {
-  const f = path.join(PROJ, BOOKS, 'meta.json');
-  if (!fs.existsSync(f)) writeJSON(f, { id: BOOKS, name: '書櫃', books: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
+  if (!projects.exists(BOOKS)) projects.saveMeta(BOOKS, { id: BOOKS, name: '書櫃', books: true, lang: 'English', cite: 'latex', topic: '', venue: '', tabs: [{ id: 't1', sec: '', name: '筆記' }], createdAt: Date.now(), updatedAt: Date.now() });
   return BOOKS;
 }
 const studyFile = rid => path.join(paperDir(BOOKS, rid), 'study.json');
 function readStudy(rid) { const j = readJSON(studyFile(rid)) || {}; return { book: j.book || {}, summary: j.summary || {}, quiz: j.quiz || {}, cards: Array.isArray(j.cards) ? j.cards : [], time: j.time || {} }; }
 function bookList() {
   ensureBooks();
-  const refs = listDir(path.join(PROJ, BOOKS, 'refs')), out = [];
+  const refs = projects.items(BOOKS, 'refs'), out = [];
   for (const [rid, s] of Object.entries(listPapers(BOOKS))) {
     const r = refs[rid] || {}, p = readPaper(BOOKS, rid) || {}, st = readStudy(rid);
     out.push({ rid, hasPdf: s.hasPdf, title: r.title || (s.meta && s.meta.title) || '', authors: r.authors || '', year: r.year || '', publisher: r.publisher || r.venue || '', pages: s.pages, status: s.status, lastPage: s.lastPage,
@@ -905,51 +914,78 @@ async function addBook(buf, name) {
   const rid = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const s = await savePdf(BOOKS, rid, buf, name);
   const title = (s.found && s.found.title) || String(name || '').replace(/\.pdf$/i, '') || '未命名的書';
-  const keys = new Set(Object.values(listDir(path.join(PROJ, BOOKS, 'refs'))).map(x => x.key));
+  const keys = new Set(Object.values(projects.items(BOOKS, 'refs')).map(x => x.key));
   let key = 'book' + rid.slice(-4); while (keys.has(key)) key += 'x';
-  writeJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { id: rid, key, title, authors: (s.found && s.found.authors) || '', year: '', venue: '', link: '', note: '', publisher: '', rank: '', rankSrc: '', cites: '', kind: 'book' });
+  projects.saveItem(BOOKS, 'refs', rid, { id: rid, key, title, authors: (s.found && s.found.authors) || '', year: '', venue: '', link: '', note: '', publisher: '', rank: '', rankSrc: '', cites: '', kind: 'book' });
   writeJSON(studyFile(rid), { book: { shelf: 'want', lists: [], chapters: null, done: {} }, summary: {}, quiz: {}, cards: [], time: {} });
   return { rid, title };
 }
 // 把書的某一章加到專案的文獻庫
 function bookToProject(rid, pid, ch) {
-  if (!ID_RE.test(pid) || pid === BOOKS || !fs.existsSync(path.join(PROJ, pid, 'meta.json'))) throw new Error('沒有這個專案');
-  const ref = readJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json')); if (!ref) throw new Error('找不到這本書');
+  if (!ID_RE.test(pid) || pid === BOOKS || !projects.exists(pid)) throw new Error('沒有這個專案');
+  const ref = projects.getItem(BOOKS, 'refs', rid); if (!ref) throw new Error('找不到這本書');
   const st = readStudy(rid), c = ch && (st.book.chapters || []).find(x => x.id === ch);
   const last = String(ref.authors || '').split(';')[0].trim().split(/\s+/).pop() || 'book';
   const base = (last + (ref.year || '')).toLowerCase().replace(/[^a-z0-9]/g, '') || 'book';
-  const keys = new Set(Object.values(listDir(path.join(PROJ, pid, 'refs'))).map(x => x.key));
+  const keys = new Set(Object.values(projects.items(pid, 'refs')).map(x => x.key));
   let key = base, i = 2; while (keys.has(key)) key = base + '_' + (i++);
   const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const note = c ? `書中章節：${c.title}（PDF 第 ${c.start}–${c.end} 頁）` : '整本書';
-  writeJSON(path.join(PROJ, pid, 'refs', id + '.json'), { id, key, title: ref.title || '', authors: ref.authors || '', year: ref.year || '', venue: ref.publisher || '', link: '', note, publisher: ref.publisher || '', rank: '', rankSrc: '', cites: '', kind: 'book' });
+  projects.saveItem(pid, 'refs', id, { id, key, title: ref.title || '', authors: ref.authors || '', year: ref.year || '', venue: ref.publisher || '', link: '', note, publisher: ref.publisher || '', rank: '', rankSrc: '', cites: '', kind: 'book' });
   return { id, key };
 }
 // 概念卡放到專案畫布：加一段「給 AI 寫作時參考」的文字
 function noteToCanvas(pid, tid, text) {
   if (!ID_RE.test(pid) || !ID_RE.test(tid)) throw new Error('格式錯誤');
-  const f = path.join(PROJ, pid, 'tabs', tid + '.json'), t = readJSON(f); if (!t) throw new Error('找不到這個頁籤');
+  const t = projects.getItem(pid, 'tabs', tid); if (!t) throw new Error('找不到這個頁籤');
   t.notes = Array.isArray(t.notes) ? t.notes : [];
   const nodes = (t.nodes || []).concat(t.notes), y = nodes.reduce((m, n) => Math.max(m, (+n.y || 0) + 140), 60);
   t.notes.push({ id: 'x' + Date.now().toString(36), kind: 'note', text: String(text || '').slice(0, 4000), x: 60, y: Math.min(y, 2400), w: 320, size: 'm', color: 1, ai: true });
-  writeJSON(f, t);
-  const mf = path.join(PROJ, pid, 'meta.json'), m = readJSON(mf); if (m) { m.updatedAt = Date.now(); writeJSON(mf, m); }
+  if (!projects.saveItem(pid, 'tabs', tid, t)) throw new Error('沒有這個專案');
+  const meta = projects.getMeta(pid);
+  if (meta) projects.saveMeta(pid, { ...meta, updatedAt: Date.now() });
 }
 // 把一篇論文（文獻＋PDF＋譯文＋筆記）複製到另一個專案；搬移＝複製後由介面刪掉原本那筆
 function copyPaperTo(pid, rid, to) {
-  if (!fs.existsSync(path.join(PROJ, to, 'meta.json'))) throw new Error('沒有這個專案');
-  const ref = readJSON(path.join(PROJ, pid, 'refs', rid + '.json'));
+  if (!projects.exists(to)) throw new Error('沒有這個專案');
+  const ref = projects.getItem(pid, 'refs', rid);
   let nid = rid;
-  while (fs.existsSync(path.join(PROJ, to, 'refs', nid + '.json')) || fs.existsSync(paperDir(to, nid))) nid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  if (ref) {
-    const keys = new Set(Object.values(listDir(path.join(PROJ, to, 'refs'))).map(x => x.key));
-    let key = ref.key || 'paper', k = key, i = 2; while (keys.has(k)) k = key + '_' + (i++);
-    writeJSON(path.join(PROJ, to, 'refs', nid + '.json'), { ...ref, id: nid, key: k });
+  while (projects.hasItem(to, 'refs', nid) || fs.existsSync(paperDir(to, nid))) nid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const source = paperDir(pid, rid);
+  const destination = paperDir(to, nid);
+  const hasFiles = fs.existsSync(source);
+  if (!ref && !hasFiles) throw new Error('找不到這篇論文');
+  let referenceCreated = false;
+  let directoryCreated = false;
+  try {
+    if (hasFiles) {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.mkdirSync(destination);
+      directoryCreated = true;
+      fs.cpSync(source, destination, { recursive: true });
+      const paper = readPaper(to, nid);
+      if (paper) {
+        if (paper.trans?.state === 'running') paper.trans.state = 'paused';
+        writePaper(to, nid, paper);
+      }
+    }
+    if (ref) {
+      const keys = new Set(Object.values(projects.items(to, 'refs')).map(item => item.key));
+      const base = ref.key || 'paper';
+      let key = base;
+      for (let i = 2; keys.has(key); i++) key = base + '_' + i;
+      referenceCreated = projects.saveItem(to, 'refs', nid, { ...ref, key });
+      if (!referenceCreated) throw new Error('沒有這個專案');
+    }
+    const meta = projects.getMeta(to);
+    if (!meta) throw new Error('專案資料讀取失敗');
+    projects.saveMeta(to, { ...meta, updatedAt: Date.now() });
+    return nid;
+  } catch (error) {
+    if (referenceCreated) projects.deleteItem(to, 'refs', nid);
+    if (directoryCreated) fs.rmSync(destination, { recursive: true, force: true });
+    throw error;
   }
-  if (fs.existsSync(paperDir(pid, rid))) fs.cpSync(paperDir(pid, rid), paperDir(to, nid), { recursive: true });
-  const pj = readPaper(to, nid); if (pj) { if (pj.trans && pj.trans.state === 'running') pj.trans.state = 'paused'; writePaper(to, nid, pj); }
-  const meta = readJSON(path.join(PROJ, to, 'meta.json')); if (meta) writeJSON(path.join(PROJ, to, 'meta.json'), { ...meta, updatedAt: Date.now() });
-  return nid;
 }
 const { createPaperRoutes } = require('./src/server/modules/papers/routes.cjs');
 const paperRoutes = createPaperRoutes({
@@ -985,7 +1021,7 @@ async function dispatchJSON(app, req, res, parts, url, bindings = {}) {
 async function handlePapers(req, res, p, m, u) {
   // p = ['api','projects',pid,'papers',rid?,action?,...]
   const pid = p[2];
-  if (!ID_RE.test(pid) || !fs.existsSync(path.join(PROJ, pid, 'meta.json'))) return err(res, 404, '沒有這個專案');
+  if (!ID_RE.test(pid) || !projects.exists(pid)) return err(res, 404, '沒有這個專案');
   if (p.length === 4 && m === 'GET') return dispatchJSON(paperRoutes, req, res, [], u, { pid });
   if (p.length === 5 && p[4] === 'restore' && m === 'POST') {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
@@ -1083,7 +1119,7 @@ async function handle(req, res) {
   // 稿件：projects/<pid>/manuscripts/ms.json（版本、討論、待改）＋ <版本 id>.docx
   if (p[1] === 'projects' && p[3] === 'ms' && ID_RE.test(p[2] || '')) {
     const MD = path.join(PROJ, p[2], 'manuscripts'), MF = path.join(MD, 'ms.json');
-    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
     if (p.length === 4 && m === 'GET') return sendJSON(res, readJSON(MF) || { docs: [], versions: [], meetings: [], todos: [] });
     if (p.length === 4 && m === 'PUT') {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
@@ -1125,7 +1161,7 @@ async function handle(req, res) {
   }
   if (p[1] === 'projects' && p[3] === 'clips' && ID_RE.test(p[2] || '')) {
     const CD = path.join(PROJ, p[2], 'clips');
-    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
     if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(CD)).filter(c => fs.existsSync(path.join(CD, c.id + '.png'))).sort((a, b) => (b.at || 0) - (a.at || 0)));
     if (m === 'POST' && p.length === 4) {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
@@ -1144,7 +1180,7 @@ async function handle(req, res) {
     if (m === 'DELETE' && p.length === 5) { fs.rmSync(f, { force: true }); fs.rmSync(jf, { force: true }); return sendJSON(res, { ok: true }); }
     if (m === 'POST' && p[5] === 'copy-to') {
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
-      const to = String(body.to || ''); if (!ID_RE.test(to) || !fs.existsSync(path.join(PROJ, to, 'meta.json')) || !fs.existsSync(f)) return err(res, 400, '請選另一個專案');
+      const to = String(body.to || ''); if (!ID_RE.test(to) || !projects.exists(to) || !fs.existsSync(f)) return err(res, 400, '請選另一個專案');
       const nid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), TD = path.join(PROJ, to, 'clips');
       fs.mkdirSync(TD, { recursive: true }); fs.copyFileSync(f, path.join(TD, nid + '.png')); writeJSON(path.join(TD, nid + '.json'), { ...(readJSON(jf) || {}), id: nid, at: Date.now() });
       return sendJSON(res, { id: nid });
@@ -1153,7 +1189,7 @@ async function handle(req, res) {
   // 文獻綜整報告：專案資料夾/synth/<id>.json
   if (p[1] === 'projects' && p[3] === 'synth' && ID_RE.test(p[2] || '')) {
     const SD = path.join(PROJ, p[2], 'synth');
-    if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
+    if (!projects.exists(p[2])) return err(res, 404, '沒有這個專案');
     if (m === 'GET' && p.length === 4) return sendJSON(res, Object.values(listDir(SD)).map(r => ({ id: r.id, name: r.name, at: r.at, scope: r.scope, keys: (r.papers || []).length })).sort((a, b) => b.at - a.at));
     if (p.length === 5 && ID_RE.test(p[4])) {
       if (m === 'GET') { const r = readJSON(path.join(SD, p[4] + '.json')); return r ? sendJSON(res, r) : err(res, 404, '找不到這份綜整'); }
@@ -1195,7 +1231,7 @@ async function handle(req, res) {
       try {
         let name, docs = [], pdfs = [];
         if (b.kind === 'project' && ID_RE.test(b.pid || '')) {
-          const meta = readJSON(path.join(PROJ, b.pid, 'meta.json')); if (!meta) throw new Error('找不到這個專案');
+          const meta = projects.getMeta(b.pid); if (!meta) throw new Error('找不到這個專案');
           name = meta.name; const refs = projRefs(b.pid), rids = (b.rids || []).filter(r => ID_RE.test(r) && readPaper(b.pid, r));
           if (b.notes !== false) docs.push({ f: '00 我的閱讀筆記', bl: nlmProjectNotes(b.pid, rids) });
           if (b.struct !== false) docs.push({ f: '00 研究架構', bl: nlmProjectStruct(b.pid) });
@@ -1245,7 +1281,7 @@ async function handle(req, res) {
     for (const pid of ps) {
       if (!ID_RE.test(pid)) continue;
       const ms = readJSON(path.join(PROJ, pid, 'manuscripts', 'ms.json')); if (!ms) continue;
-      const meta = readJSON(path.join(PROJ, pid, 'meta.json')) || {};
+      const meta = projects.getMeta(pid) || {};
       for (const t of ms.todos || []) if (t && t.due && (t.st === 'todo' || t.st === 'doing')) out.push({ pid, project: meta.name || '', doc: ((ms.docs || []).find(d => d.id === t.doc) || {}).title || '', id: t.id, text: t.text, sec: t.sec || '', due: t.due, st: t.st });
     }
     return sendJSON(res, out);
@@ -1297,7 +1333,7 @@ async function handle(req, res) {
     if (m === 'POST' && p.length === 3 && p[2] === 'restore') { // 匯入「書櫃」的備份：書併回書櫃，不另外建專案
       let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
       ensureBooks(); let n = 0;
-      for (const [rid, r] of Object.entries(body.refs || {})) if (ID_RE.test(rid) && r && !fs.existsSync(path.join(PROJ, BOOKS, 'refs', rid + '.json'))) { writeJSON(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { ...r, id: rid }); n++; }
+      for (const [rid, r] of Object.entries(body.refs || {})) if (ID_RE.test(rid) && r && !projects.hasItem(BOOKS, 'refs', rid)) { projects.saveItem(BOOKS, 'refs', rid, { ...r, id: rid }); n++; }
       const papers = Object.fromEntries(Object.entries(body.papers || {}).filter(([rid]) => ID_RE.test(rid) && !fs.existsSync(path.join(paperDir(BOOKS, rid), 'paper.json'))));
       if (body.clips) restoreClips(BOOKS, body.clips);
       return sendJSON(res, { added: n, found: restorePapers(BOOKS, papers, [], null) });
@@ -1322,9 +1358,9 @@ async function handle(req, res) {
         if (body.time && /^\d{4}-\d{2}-\d{2}$/.test(body.time.day) && body.time.secs > 0) st.time[body.time.day] = (st.time[body.time.day] || 0) + Math.min(3600, Math.round(body.time.secs));
         writeJSON(studyFile(rid), st);
         if (body.info && typeof body.info === 'object') {
-          const rf = path.join(PROJ, BOOKS, 'refs', rid + '.json'), r = readJSON(rf) || { id: rid };
+          const r = projects.getItem(BOOKS, 'refs', rid) || { id: rid };
           for (const k of ['title', 'authors', 'year', 'publisher']) if (body.info[k] !== undefined) r[k] = String(body.info[k]).slice(0, 400);
-          writeJSON(rf, r);
+          projects.saveItem(BOOKS, 'refs', rid, r);
         }
         return sendJSON(res, st);
       }
@@ -1335,7 +1371,7 @@ async function handle(req, res) {
     }
     if (m === 'DELETE' && p.length === 3) {
       cancelPaper(BOOKS, rid); const tr = path.join(DATA, 'trash'); fs.mkdirSync(tr, { recursive: true });
-      fs.renameSync(paperDir(BOOKS, rid), path.join(tr, `book-${rid}-${Date.now()}`)); fs.rmSync(path.join(PROJ, BOOKS, 'refs', rid + '.json'), { force: true });
+      fs.renameSync(paperDir(BOOKS, rid), path.join(tr, `book-${rid}-${Date.now()}`)); projects.deleteItem(BOOKS, 'refs', rid);
       return sendJSON(res, { ok: true });
     }
   }
@@ -1371,7 +1407,7 @@ async function handle(req, res) {
       const b = bk();
       if (IS_ELECTRON && b.dir) {
         let d = b.dir;
-        if (body.pid && ID_RE.test(body.pid)) { const meta = readJSON(path.join(PROJ, body.pid, 'meta.json')); const f = projectFolder(b.dir, body.pid, meta ? meta.name : '', false); if (f) d = path.join(b.dir, f); }
+        if (body.pid && ID_RE.test(body.pid)) { const meta = projects.getMeta(body.pid); const f = projectFolder(b.dir, body.pid, meta ? meta.name : '', false); if (f) d = path.join(b.dir, f); }
         fs.mkdirSync(d, { recursive: true }); electron.shell.openPath(d);
       }
       return sendJSON(res, { ok: true });

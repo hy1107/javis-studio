@@ -11,11 +11,36 @@ function createProjectRepository(root) {
   /** @param {string} id */
   const metaFile = id => join(root, id, 'meta.json');
 
+  /** @param {string} id */
+  const exists = id => fs.existsSync(metaFile(id));
+
+  /** @param {string} id */
+  const getMeta = id => readJSON(metaFile(id));
+
+  /**
+   * @param {string} projectId
+   * @param {Collection} collection
+   * @param {string} id
+   */
+  const itemFile = (projectId, collection, id) => join(root, projectId, collection, id + '.json');
+
+  /** @type {(...args: Parameters<typeof itemFile>) => boolean} */
+  const hasItem = (...args) => fs.existsSync(itemFile(...args));
+
+  /** @type {(...args: Parameters<typeof itemFile>) => unknown} */
+  const getItem = (...args) => readJSON(itemFile(...args));
+
+  /**
+   * @param {string} projectId
+   * @param {Collection} collection
+   */
+  const items = (projectId, collection) => listDir(join(root, projectId, collection));
+
   function list() {
     const projects = [];
     if (!fs.existsSync(root)) return [];
     for (const id of fs.readdirSync(root).sort()) {
-      const meta = readJSON(metaFile(id));
+      const meta = getMeta(id);
       if (meta && typeof meta === 'object') projects.push({ ...meta, id });
     }
     return projects;
@@ -23,12 +48,12 @@ function createProjectRepository(root) {
 
   /** @param {string} id */
   function load(id) {
-    const meta = readJSON(metaFile(id));
+    const meta = getMeta(id);
     if (!meta) return null;
     return {
       meta,
-      tabs: listDir(join(root, id, 'tabs')),
-      refs: listDir(join(root, id, 'refs')),
+      tabs: items(id, 'tabs'),
+      refs: items(id, 'refs'),
     };
   }
 
@@ -47,8 +72,8 @@ function createProjectRepository(root) {
    * @param {object} item
    */
   function saveItem(projectId, collection, id, item) {
-    if (!fs.existsSync(metaFile(projectId))) return false;
-    writeJSON(join(root, projectId, collection, id + '.json'), { ...item, id });
+    if (!exists(projectId)) return false;
+    writeJSON(itemFile(projectId, collection, id), { ...item, id });
     return true;
   }
 
@@ -58,7 +83,7 @@ function createProjectRepository(root) {
    * @param {string} id
    */
   function deleteItem(projectId, collection, id) {
-    fs.rmSync(join(root, projectId, collection, id + '.json'), { force: true });
+    fs.rmSync(itemFile(projectId, collection, id), { force: true });
   }
 
   /** @param {string} id */
@@ -70,7 +95,10 @@ function createProjectRepository(root) {
     fs.renameSync(directory, join(trash, id + '-' + Date.now()));
   }
 
-  return { list, load, saveMeta, saveItem, deleteItem, moveToTrash };
+  return {
+    exists, list, load, getMeta, saveMeta, moveToTrash,
+    items, hasItem, getItem, saveItem, deleteItem,
+  };
 }
 
 module.exports = { createProjectRepository };
