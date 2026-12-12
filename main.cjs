@@ -72,13 +72,8 @@ const MODELS = new Set(['', 'sonnet', 'opus', 'haiku']);
 // ---------------- 檔案存放 ----------------
 const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.cjs');
 
-function listProjects() {
-  if (!fs.existsSync(PROJ)) return [];
-  return fs.readdirSync(PROJ).sort().map(id => {
-    const m = readJSON(path.join(PROJ, id, 'meta.json'));
-    return m && typeof m === 'object' ? { ...m, id } : null;
-  }).filter(Boolean);
-}
+const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.cjs');
+const projects = createProjectRepository(PROJ);
 
 // ---------------- 找到 Claude Code ----------------
 let shellPath = null;
@@ -335,7 +330,7 @@ function makeBackup(opts = {}) {
   fs.mkdirSync(b.dir, { recursive: true });
   const out = { made: [], skipped: 0 };
   let firstErr = null;
-  for (const m of listProjects()) {
+  for (const m of projects.list()) {
     if (opts.only && m.id !== opts.only) continue;
     try { const r = backupProject(m.id, !!opts.force); if (r && r.skipped) out.skipped++; else if (r) out.made.push(r); }
     catch (e) { firstErr = firstErr || e; }
@@ -392,7 +387,7 @@ function backupIfDue() {
   const b = bk();
   purgeTrash();
   if (!b.enabled || !b.dir) return;
-  const ps = listProjects();
+  const ps = projects.list();
   if (!ps.length) return;
   // 每天一次；新專案（或剛升級到分專案備份）不用等，下一次檢查就先備份
   if (Date.now() - (b.last || 0) < BK_DAY && ps.every(m => b.projects[m.id])) return;
@@ -444,7 +439,7 @@ function countData(d) {
     papers: ps.length, read: ps.filter(x => x.paper.status === 'read').length, reading: ps.filter(x => x.paper.status === 'reading').length };
 }
 function homeList() {
-  return listProjects().map(m => {
+  return projects.list().map(m => {
     const d = projectData(m.id);
     return { ...m, stats: d ? countData(d) : null };
   });
@@ -1072,7 +1067,7 @@ async function readRaw(req, max) {
 // 主頁用：所有專案（含「未分專案」）的論文
 function allPapers() {
   const out = [];
-  for (const meta of listProjects()) {
+  for (const meta of projects.list()) {
     if (meta.books) continue;
     const refs = listDir(path.join(PROJ, meta.id, 'refs'));
     for (const [rid, s] of Object.entries(listPapers(meta.id))) {
@@ -1293,7 +1288,7 @@ async function handle(req, res) {
   if (m !== 'GET' && !originOk(req)) return err(res, 403, '不接受來自其他網站的請求');
   if (p[0] !== 'api') return m === 'GET' ? serveStatic(res, p.join('/')) : err(res, 404, '找不到');
 
-  if (m === 'GET' && p.length === 2 && p[1] === 'projects') return sendJSON(res, u.searchParams.has('stats') ? homeList() : listProjects());
+  if (m === 'GET' && p.length === 2 && p[1] === 'projects') return sendJSON(res, u.searchParams.has('stats') ? homeList() : projects.list());
   if (p[1] === 'trash') {
     if (m === 'GET' && p.length === 2) return sendJSON(res, trashList().map(t => ({ ...t, expiresAt: t.deletedAt + TRASH_DAYS * 864e5 })));
     if (m === 'POST' && p.length === 4 && p[3] === 'restore') {
@@ -1301,10 +1296,9 @@ async function handle(req, res) {
     }
   }
   if (m === 'GET' && p.length === 3 && p[1] === 'projects' && ID_RE.test(p[2])) {
-    const d = path.join(PROJ, p[2]);
-    const meta = readJSON(path.join(d, 'meta.json'));
-    if (!meta) return err(res, 404, '沒有這個專案');
-    return sendJSON(res, { meta, tabs: listDir(path.join(d, 'tabs')), refs: listDir(path.join(d, 'refs')) });
+    const project = projects.load(p[2]);
+    if (!project) return err(res, 404, '沒有這個專案');
+    return sendJSON(res, project);
   }
   if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
   if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
@@ -1618,12 +1612,11 @@ async function handle(req, res) {
     let body; try { body = await readBody(req); } catch (e) { return err(res, 400, e.message); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return err(res, 400, '格式錯誤');
     if (p.length === 4 && p[1] === 'projects' && ID_RE.test(p[2]) && p[3] === 'meta') {
-      writeJSON(path.join(PROJ, p[2], 'meta.json'), { ...body, id: p[2] });
+      projects.saveMeta(p[2], body);
       return sendJSON(res, { ok: true });
     }
     if (p.length === 5 && p[1] === 'projects' && ID_RE.test(p[2]) && ['tabs', 'refs'].includes(p[3]) && ID_RE.test(p[4])) {
-      if (!fs.existsSync(path.join(PROJ, p[2], 'meta.json'))) return err(res, 404, '沒有這個專案');
-      writeJSON(path.join(PROJ, p[2], p[3], p[4] + '.json'), { ...body, id: p[4] });
+      if (!projects.saveItem(p[2], p[3], p[4], body)) return err(res, 404, '沒有這個專案');
       return sendJSON(res, { ok: true });
     }
   }
@@ -1634,7 +1627,7 @@ async function handle(req, res) {
       return sendJSON(res, { ok: true });
     }
     if (p.length === 5 && p[1] === 'projects' && ID_RE.test(p[2]) && ['tabs', 'refs'].includes(p[3]) && ID_RE.test(p[4])) {
-      fs.rmSync(path.join(PROJ, p[2], p[3], p[4] + '.json'), { force: true });
+      projects.deleteItem(p[2], p[3], p[4]);
       return sendJSON(res, { ok: true });
     }
   }
