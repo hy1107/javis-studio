@@ -1,46 +1,37 @@
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { writeJSON, listDir } from '../../../infrastructure/storage/json-files.ts';
+import { ID_RE as DEFAULT_ID_RE } from '../../validation.ts';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { writeJSON, listDir } = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE: DEFAULT_ID_RE } = require('../../validation.ts');
+export interface SkillsHandlerDeps {
+  dataDir: string;
+  readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
+  sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err: (res: ServerResponse, code: number, msg: string) => void;
+  ID_RE?: RegExp;
+}
 
-/**
- * @typedef {{
- *   dataDir: string,
- *   readBody: (req: import('node:http').IncomingMessage) => Promise<Record<string, unknown>>,
- *   sendJSON: (res: import('node:http').ServerResponse, obj: unknown, code?: number) => void,
- *   err: (res: import('node:http').ServerResponse, code: number, msg: string) => void,
- *   ID_RE?: RegExp,
- * }} SkillsHandlerDeps
- */
-
-/**
- * @param {SkillsHandlerDeps} deps
- */
-function createSkillsHandler(deps) {
+export function createSkillsHandler(deps: SkillsHandlerDeps) {
   const { dataDir, readBody, sendJSON, err } = deps;
   const idRe = deps.ID_RE || DEFAULT_ID_RE;
 
-  /**
-   * @param {import('node:http').IncomingMessage} req
-   * @param {import('node:http').ServerResponse} res
-   * @param {string[]} p
-   * @param {string | undefined} m
-   * @returns {Promise<boolean>}
-   */
-  return async function handleSkills(req, res, p, m) {
+  return async function handleSkills(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     if (p[1] !== 'skills') return false;
     const skillsDir = path.join(dataDir, 'skills');
     if (m === 'GET' && p.length === 2) {
-      const items = /** @type {Array<{ updatedAt?: number }>} */ (Object.values(listDir(skillsDir)));
+      const items = Object.values(listDir(skillsDir)) as Array<{ updatedAt?: number }>;
       sendJSON(res, items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
       return true;
     }
     if (p.length === 3 && idRe.test(p[2])) {
       if (m === 'PUT') {
-        /** @type {Record<string, unknown>} */
-        let body;
+        let body: Record<string, unknown>;
         try { body = await readBody(req); } catch (e) { err(res, 400, e instanceof Error ? e.message : String(e)); return true; }
         const name = String(body.name || '').trim().slice(0, 80);
         const content = String(body.content || '');
@@ -59,5 +50,3 @@ function createSkillsHandler(deps) {
     return false;
   };
 }
-
-module.exports = { createSkillsHandler };

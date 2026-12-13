@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable, Writable } = require('node:stream');
-const { createManuscriptHandler } = require('../src/server/modules/manuscripts/routes.cjs');
+const { createManuscriptHandler } = require('../src/server/modules/manuscripts/routes.ts');
 
 const VALID_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,

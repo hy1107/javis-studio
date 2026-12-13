@@ -1,16 +1,14 @@
-'use strict';
-
-const fs = require('node:fs');
-const path = require('node:path');
-const { ID_RE } = require('../../validation.ts');
-const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ID_RE } from '../../validation.ts';
+import { readJSON, writeJSON } from '../../../infrastructure/storage/json-files.ts';
 
 const MAX_TEACHING_FILE_BYTES = 300 * 1024 * 1024;
 const DEFAULT_LINKINFO_TIMEOUT_MS = 7000;
 const MAX_LINKINFO_HTML_BYTES = 400000;
 
-/** @type {Record<string, string>} */
-const TEACHING_FILE_TYPES = {
+const TEACHING_FILE_TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -19,46 +17,31 @@ const TEACHING_FILE_TYPES = {
   '.webp': 'image/webp',
 };
 
-/**
- * @typedef {import('node:http').IncomingMessage} IncomingMessage
- * @typedef {import('node:http').ServerResponse} ServerResponse
- *
- * @typedef {{
- *   dataDir: string,
- *   readBody: (req: IncomingMessage) => Promise<unknown>,
- *   readRaw: (req: IncomingMessage, max: number) => Promise<Buffer>,
- *   sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void,
- *   err: (res: ServerResponse, code: number, msg: string) => void,
- *   restoreTeachFiles?: () => number,
- *   openPath?: ((filePath: string) => Promise<string>) | null,
- *   fetchImpl?: typeof fetch,
- *   linkInfoTimeoutMs?: number,
- * }} TeachingHandlerDeps
- *
- * @typedef {(
- *   req: IncomingMessage,
- *   res: ServerResponse,
- *   u: URL,
- *   p: string[],
- *   m: string | undefined
- * ) => Promise<boolean>} TeachingRouteHandler
- */
+export interface TeachingHandlerDeps {
+  dataDir: string;
+  readBody: (req: IncomingMessage) => Promise<unknown>;
+  readRaw: (req: IncomingMessage, max: number) => Promise<Buffer>;
+  sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err: (res: ServerResponse, code: number, msg: string) => void;
+  restoreTeachFiles?: () => number;
+  openPath?: ((filePath: string) => Promise<string>) | null;
+  fetchImpl?: typeof fetch;
+  linkInfoTimeoutMs?: number;
+}
 
-/**
- * @param {string | null | undefined} ext
- * @returns {boolean}
- */
-function extOk(ext) {
+export type TeachingRouteHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  u: URL,
+  p: string[],
+  m: string | undefined,
+) => Promise<boolean>;
+
+export function extOk(ext: string | null | undefined): boolean {
   return /^[a-z0-9]{1,8}$/.test(ext || '');
 }
 
-/**
- * @param {string} teachFilesDir
- * @param {string} cid
- * @param {string} mid
- * @returns {string | null}
- */
-function findTeachingFile(teachFilesDir, cid, mid) {
+export function findTeachingFile(teachFilesDir: string, cid: string, mid: string): string | null {
   const dir = path.join(teachFilesDir, cid);
   try {
     const file = fs.readdirSync(dir).find(x => x.startsWith(mid + '.'));
@@ -68,19 +51,11 @@ function findTeachingFile(teachFilesDir, cid, mid) {
   }
 }
 
-/**
- * @param {unknown} error
- * @returns {string}
- */
-function errorMessage(error) {
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * @param {string} value
- * @returns {string}
- */
-function decodeHtmlEntities(value) {
+function decodeHtmlEntities(value: string): string {
   return String(value || '')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -91,12 +66,10 @@ function decodeHtmlEntities(value) {
     .trim();
 }
 
-/**
- * @param {string} url
- * @param {{ fetchImpl?: typeof fetch, timeoutMs?: number }} [options]
- * @returns {Promise<{ title: string, author?: string, pdf?: boolean }>}
- */
-async function fetchLinkInfo(url, options) {
+export async function fetchLinkInfo(
+  url: string,
+  options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
+): Promise<{ title: string; author?: string; pdf?: boolean }> {
   const fetchFn = options?.fetchImpl || globalThis.fetch;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_LINKINFO_TIMEOUT_MS;
   const ac = new AbortController();
@@ -105,7 +78,7 @@ async function fetchLinkInfo(url, options) {
     if (/(^|\.)youtube\.com\/|youtu\.be\//.test(url)) {
       const r = await fetchFn('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { signal: ac.signal });
       if (r.ok) {
-        const j = /** @type {{ title?: string, author_name?: string }} */ (await r.json());
+        const j = (await r.json()) as { title?: string; author_name?: string };
         return { title: j.title || '', author: j.author_name || '' };
       }
     }
@@ -154,11 +127,8 @@ async function fetchLinkInfo(url, options) {
 /**
  * Creates an HTTP route handler for `/api/ideas`, `/api/teaching`,
  * `/api/teaching/files`, and `/api/linkinfo`.
- *
- * @param {TeachingHandlerDeps} deps
- * @returns {TeachingRouteHandler}
  */
-function createTeachingHandler(deps) {
+export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteHandler {
   const {
     dataDir,
     readBody,
@@ -175,7 +145,6 @@ function createTeachingHandler(deps) {
   const ideasFile = path.join(dataDir, 'ideas.json');
   const teachFilesDir = path.join(dataDir, 'teaching-files');
 
-  /** @type {TeachingRouteHandler} */
   return async function handleTeaching(req, res, u, p, m) {
     if (p[1] === 'ideas' && p.length === 2) {
       if (m === 'GET') {
@@ -183,14 +152,14 @@ function createTeachingHandler(deps) {
         return true;
       }
       if (m === 'PUT') {
-        let body;
+        let body: unknown;
         try {
           body = await readBody(req);
         } catch (e) {
           err(res, 400, errorMessage(e));
           return true;
         }
-        const data = body && typeof body === 'object' ? /** @type {{ ideas?: unknown }} */ (body) : null;
+        const data = body && typeof body === 'object' ? (body as { ideas?: unknown }) : null;
         if (!data || !Array.isArray(data.ideas)) {
           err(res, 400, '格式錯誤');
           return true;
@@ -220,7 +189,7 @@ function createTeachingHandler(deps) {
           err(res, 400, '不支援這種檔案');
           return true;
         }
-        let buf;
+        let buf: Buffer;
         try {
           buf = await readRaw(req, MAX_TEACHING_FILE_BYTES);
         } catch (e) {
@@ -281,7 +250,7 @@ function createTeachingHandler(deps) {
         return true;
       }
       if (m === 'PUT') {
-        let body;
+        let body: unknown;
         try {
           body = await readBody(req);
         } catch (e) {
@@ -289,7 +258,7 @@ function createTeachingHandler(deps) {
           return true;
         }
         const data = body && typeof body === 'object'
-          ? /** @type {{ schools?: unknown, terms?: unknown, courses?: unknown, events?: unknown }} */ (body)
+          ? (body as { schools?: unknown; terms?: unknown; courses?: unknown; events?: unknown })
           : null;
         if (!data || !Array.isArray(data.terms) || !Array.isArray(data.courses)) {
           err(res, 400, '格式錯誤');
@@ -311,10 +280,3 @@ function createTeachingHandler(deps) {
     return false;
   };
 }
-
-module.exports = {
-  createTeachingHandler,
-  extOk,
-  findTeachingFile,
-  fetchLinkInfo,
-};

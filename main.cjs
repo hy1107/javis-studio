@@ -671,7 +671,7 @@ function parseDocx(buf) {
   return { paras, heads, comments, authors: [...authors], ins, del, fmt, chars: paras.reduce((a, p) => a + p.t.length, 0) };
 }
 
-// ---------- NotebookLM 素材包（已抽出至 src/server/modules/nlm/routes.cjs） ----------
+// ---------- NotebookLM 素材包（已抽出至 src/server/modules/nlm/routes.ts） ----------
 function mirrorClips(pid, dst) {
   const src = path.join(PROJ, pid, 'clips');
   for (const f of fs.readdirSync(src).filter(f => f.endsWith('.png'))) {
@@ -762,7 +762,7 @@ function ensureInbox() {
   return INBOX;
 }
 // 書櫃：書也存成一個隱藏的「專案」，每本書用論文的格式存，沿用閱讀器、翻譯、筆記、備份
-const { BOOKS, createBooksHandler } = require('./src/server/modules/books/routes.cjs');
+const { BOOKS, createBooksHandler } = require('./src/server/modules/books/routes.ts');
 // 把一篇論文（文獻＋PDF＋譯文＋筆記）複製到另一個專案；搬移＝複製後由介面刪掉原本那筆
 function copyPaperTo(pid, rid, to) {
   if (!projects.exists(to)) throw new Error('沒有這個專案');
@@ -918,10 +918,10 @@ function serveStatic(res, rel) {
   });
 }
 
-const { createManuscriptHandler } = require('./src/server/modules/manuscripts/routes.cjs');
-const { createTeachingHandler } = require('./src/server/modules/teaching/routes.cjs');
-const { createSkillsHandler } = require('./src/server/modules/skills/routes.cjs');
-const { createNlmHandler } = require('./src/server/modules/nlm/routes.cjs');
+const { createManuscriptHandler } = require('./src/server/modules/manuscripts/routes.ts');
+const { createTeachingHandler } = require('./src/server/modules/teaching/routes.ts');
+const { createSkillsHandler } = require('./src/server/modules/skills/routes.ts');
+const { createNlmHandler } = require('./src/server/modules/nlm/routes.ts');
 const { createBackupRoutes } = require('./src/server/modules/backup/routes.ts');
 
 const handleManuscripts = createManuscriptHandler({

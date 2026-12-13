@@ -1,58 +1,81 @@
-'use strict';
-
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { readJSON, writeJSON, listDir } = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE: DEFAULT_ID_RE } = require('../../validation.ts');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readJSON, writeJSON, listDir } from '../../../infrastructure/storage/json-files.ts';
+import { ID_RE as DEFAULT_ID_RE } from '../../validation.ts';
 
 const MAX_MS_FILE_BYTES = 200 * 1024 * 1024;
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ZIP_MAGIC = 0x04034b50;
 
-/**
- * @typedef {import('node:http').IncomingMessage} IncomingMessage
- * @typedef {import('node:http').ServerResponse} ServerResponse
- *
- * @typedef {{
- *   exists: (pid: string) => boolean,
- *   getMeta: (pid: string) => Record<string, unknown> | null,
- * }} ProjectStore
- *
- * @typedef {{
- *   projDir: string,
- *   projects: ProjectStore,
- *   readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>,
- *   readRaw: (req: IncomingMessage, max: number) => Promise<Buffer>,
- *   sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void,
- *   err: (res: ServerResponse, code: number, msg: string) => void,
- *   ID_RE?: RegExp,
- *   parseDocx?: (buf: Buffer) => unknown,
- *   openFile?: ((filePath: string) => Promise<string>) | null,
- *   tmpDir?: string,
- * }} ManuscriptHandlerDeps
- *
- * @typedef {{ id?: string, title?: string }} ManuscriptDoc
- * @typedef {{ id?: string, doc?: string, text?: string, sec?: string, due?: string, st?: string }} ManuscriptTodo
- * @typedef {{ docs?: ManuscriptDoc[], versions?: unknown[], meetings?: unknown[], todos?: ManuscriptTodo[], slides?: unknown[], updatedAt?: number }} ManuscriptData
- * @typedef {{ v?: number, mt?: number, r?: unknown }} ParseCache
- * @typedef {{ id?: string, at?: number, [key: string]: unknown }} ClipMeta
- * @typedef {{ id?: string, name?: string, at?: number, scope?: unknown, papers?: unknown[], [key: string]: unknown }} SynthReport
- */
+export interface ProjectStore {
+  exists: (pid: string) => boolean;
+  getMeta: (pid: string) => unknown;
+}
 
-/**
- * @param {unknown} error
- * @returns {string}
- */
-function errorMessage(error) {
+export interface ManuscriptHandlerDeps {
+  projDir: string;
+  projects: ProjectStore;
+  readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
+  readRaw: (req: IncomingMessage, max: number) => Promise<Buffer>;
+  sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err: (res: ServerResponse, code: number, msg: string) => void;
+  ID_RE?: RegExp;
+  parseDocx?: (buf: Buffer) => unknown;
+  openFile?: ((filePath: string) => Promise<string>) | null;
+  tmpDir?: string;
+}
+
+interface ManuscriptDoc {
+  id?: string;
+  title?: string;
+}
+
+interface ManuscriptTodo {
+  id?: string;
+  doc?: string;
+  text?: string;
+  sec?: string;
+  due?: string;
+  st?: string;
+}
+
+interface ManuscriptData {
+  docs?: ManuscriptDoc[];
+  versions?: unknown[];
+  meetings?: unknown[];
+  todos?: ManuscriptTodo[];
+  slides?: unknown[];
+  updatedAt?: number;
+}
+
+interface ParseCache {
+  v?: number;
+  mt?: number;
+  r?: unknown;
+}
+
+interface ClipMeta {
+  id?: string;
+  at?: number;
+  [key: string]: unknown;
+}
+
+interface SynthReport {
+  id?: string;
+  name?: string;
+  at?: number;
+  scope?: unknown;
+  papers?: unknown[];
+  [key: string]: unknown;
+}
+
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecord(value) {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -62,11 +85,10 @@ function isRecord(value) {
  *
  * Returns `true` when the request path/method is claimed and handled,
  * or `false` when the caller should continue routing.
- *
- * @param {ManuscriptHandlerDeps} deps
- * @returns {(req: IncomingMessage, res: ServerResponse, p: string[], m: string) => Promise<boolean>}
  */
-function createManuscriptHandler(deps) {
+export function createManuscriptHandler(
+  deps: ManuscriptHandlerDeps,
+): (req: IncomingMessage, res: ServerResponse, p: string[], m: string | undefined) => Promise<boolean> {
   const {
     projDir,
     projects,
@@ -82,12 +104,13 @@ function createManuscriptHandler(deps) {
 
   /**
    * 稿件：projects/<pid>/manuscripts/ms.json（版本、討論、待改）＋ <版本 id>.docx / .pdf
-   * @param {IncomingMessage} req
-   * @param {ServerResponse} res
-   * @param {string[]} p
-   * @param {string} m
    */
-  async function handleManuscripts(req, res, p, m) {
+  async function handleManuscripts(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     const pid = p[2];
     const MD = path.join(projDir, pid, 'manuscripts');
     const MF = path.join(MD, 'ms.json');
@@ -100,7 +123,7 @@ function createManuscriptHandler(deps) {
       return true;
     }
     if (p.length === 4 && m === 'PUT') {
-      let body;
+      let body: Record<string, unknown>;
       try {
         body = await readBody(req);
       } catch (e) {
@@ -127,7 +150,7 @@ function createManuscriptHandler(deps) {
     if (p[4] === 'file' && ID_RE.test(vid)) {
       const fileOf = () => ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(f => fs.existsSync(f));
       if (m === 'POST') {
-        let buf;
+        let buf: Buffer;
         try {
           buf = await readRaw(req, MAX_MS_FILE_BYTES);
         } catch (e) {
@@ -179,7 +202,7 @@ function createManuscriptHandler(deps) {
         return true;
       }
       const mt = fs.statSync(f).mtimeMs;
-      const c = /** @type {ParseCache | null} */ (readJSON(cf));
+      const c = readJSON(cf) as ParseCache | null;
       if (c && c.mt === mt && c.v === 1) {
         sendJSON(res, c.r);
         return true;
@@ -196,12 +219,11 @@ function createManuscriptHandler(deps) {
     }
 
     if (p[4] === 'open' && ID_RE.test(vid) && m === 'POST') {
-      /** @type {Record<string, unknown>} */
-      let body = {};
+      let body: Record<string, unknown> = {};
       try {
         const parsed = await readBody(req);
         if (isRecord(parsed)) body = parsed;
-      } catch (_) {
+      } catch {
         /* 略過 */
       }
       const f = ['docx', 'pdf'].map(x => path.join(MD, vid + '.' + x)).find(x => fs.existsSync(x));
@@ -233,12 +255,13 @@ function createManuscriptHandler(deps) {
 
   /**
    * 素材夾：專案資料夾/clips/<id>.png＋<id>.json（截取的圖表）
-   * @param {IncomingMessage} req
-   * @param {ServerResponse} res
-   * @param {string[]} p
-   * @param {string} m
    */
-  async function handleClips(req, res, p, m) {
+  async function handleClips(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     const pid = p[2];
     const CD = path.join(projDir, pid, 'clips');
     if (!projects.exists(pid)) {
@@ -246,14 +269,14 @@ function createManuscriptHandler(deps) {
       return true;
     }
     if (m === 'GET' && p.length === 4) {
-      const list = /** @type {ClipMeta[]} */ (Object.values(listDir(CD)))
+      const list = (Object.values(listDir(CD)) as ClipMeta[])
         .filter(c => typeof c.id === 'string' && fs.existsSync(path.join(CD, c.id + '.png')))
         .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       sendJSON(res, list);
       return true;
     }
     if (m === 'POST' && p.length === 4) {
-      let body;
+      let body: Record<string, unknown>;
       try {
         body = await readBody(req);
       } catch (e) {
@@ -290,7 +313,7 @@ function createManuscriptHandler(deps) {
       return true;
     }
     if (m === 'PUT' && p.length === 5) {
-      let body;
+      let body: Record<string, unknown>;
       try {
         body = await readBody(req);
       } catch (e) {
@@ -313,7 +336,7 @@ function createManuscriptHandler(deps) {
       return true;
     }
     if (m === 'POST' && p[5] === 'copy-to') {
-      let body;
+      let body: Record<string, unknown>;
       try {
         body = await readBody(req);
       } catch (e) {
@@ -341,12 +364,13 @@ function createManuscriptHandler(deps) {
 
   /**
    * 文獻綜整報告：專案資料夾/synth/<id>.json
-   * @param {IncomingMessage} req
-   * @param {ServerResponse} res
-   * @param {string[]} p
-   * @param {string} m
    */
-  async function handleSynth(req, res, p, m) {
+  async function handleSynth(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     const pid = p[2];
     const SD = path.join(projDir, pid, 'synth');
     if (!projects.exists(pid)) {
@@ -354,7 +378,7 @@ function createManuscriptHandler(deps) {
       return true;
     }
     if (m === 'GET' && p.length === 4) {
-      const list = /** @type {SynthReport[]} */ (Object.values(listDir(SD)))
+      const list = (Object.values(listDir(SD)) as SynthReport[])
         .map(r => ({
           id: r.id,
           name: r.name,
@@ -374,7 +398,7 @@ function createManuscriptHandler(deps) {
         return true;
       }
       if (m === 'PUT') {
-        let body;
+        let body: Record<string, unknown>;
         try {
           body = await readBody(req);
         } catch (e) {
@@ -398,23 +422,30 @@ function createManuscriptHandler(deps) {
 
   /**
    * 各專案稿件裡有預計完成日的待改事項（主頁週行程用）
-   * @param {ServerResponse} res
    */
-  function handleMsDue(res) {
-    /** @type {Array<{ pid: string, project: unknown, doc: string, id: unknown, text: unknown, sec: string, due: string, st: string }>} */
-    const out = [];
-    /** @type {string[]} */
-    let ps = [];
+  function handleMsDue(res: ServerResponse): boolean {
+    const out: Array<{
+      pid: string;
+      project: unknown;
+      doc: string;
+      id: unknown;
+      text: unknown;
+      sec: string;
+      due: string;
+      st: string;
+    }> = [];
+    let ps: string[] = [];
     try {
       ps = fs.readdirSync(projDir);
-    } catch (_) {
+    } catch {
       /* 沒有專案 */
     }
     for (const pid of ps) {
       if (!ID_RE.test(pid)) continue;
-      const ms = /** @type {ManuscriptData | null} */ (readJSON(path.join(projDir, pid, 'manuscripts', 'ms.json')));
+      const ms = readJSON(path.join(projDir, pid, 'manuscripts', 'ms.json')) as ManuscriptData | null;
       if (!ms || typeof ms !== 'object') continue;
-      const meta = projects.getMeta(pid) || {};
+      const metaRaw = projects.getMeta(pid);
+      const meta = isRecord(metaRaw) ? metaRaw : {};
       const docs = Array.isArray(ms.docs) ? ms.docs : [];
       for (const t of Array.isArray(ms.todos) ? ms.todos : []) {
         if (t && t.due && (t.st === 'todo' || t.st === 'doing')) {
@@ -452,5 +483,3 @@ function createManuscriptHandler(deps) {
     return false;
   };
 }
-
-module.exports = { createManuscriptHandler };

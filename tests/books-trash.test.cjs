@@ -9,7 +9,7 @@ const { tmpdir } = require('node:os');
 const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
 const { readJSON, writeJSON } = require('../src/infrastructure/storage/json-files.ts');
 const { DEFAULT_TRASH_DAYS, createTrashService } = require('../src/server/modules/trash/service.ts');
-const { BOOKS, createBooksHandler } = require('../src/server/modules/books/routes.cjs');
+const { BOOKS, createBooksHandler } = require('../src/server/modules/books/routes.ts');
 
 const DAY_MS = 864e5;
 

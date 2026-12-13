@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable, Writable } = require('node:stream');
-const { createTeachingHandler } = require('../src/server/modules/teaching/routes.cjs');
+const { createTeachingHandler } = require('../src/server/modules/teaching/routes.ts');
 
 function setupDir(t) {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'javis-teaching-'));

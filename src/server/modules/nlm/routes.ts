@@ -1,19 +1,17 @@
-'use strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readJSON } from '../../../infrastructure/storage/json-files.ts';
+import { ID_RE as DEFAULT_ID_RE } from '../../validation.ts';
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const zlib = require('node:zlib');
-const { readJSON } = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE: DEFAULT_ID_RE } = require('../../validation.ts');
+export interface Block {
+  s: string;
+  t: string;
+}
 
-/** @typedef {{ s: string, t: string }} Block */
-
-/**
- * @param {unknown} s
- * @param {number} [n]
- */
-function nlmName(s, n = 80) {
+export function nlmName(s: unknown, n = 80): string {
   return String(s || '')
     .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -22,12 +20,9 @@ function nlmName(s, n = 80) {
     .replace(/[. ]+$/, '') || '未命名';
 }
 
-/** @param {Array<{ name: string, data: string | Buffer }>} files */
-function zipBuild(files) {
-  /** @type {Buffer[]} */
-  const parts = [];
-  /** @type {Buffer[]} */
-  const cen = [];
+export function zipBuild(files: Array<{ name: string; data: string | Buffer }>): Buffer {
+  const parts: Buffer[] = [];
+  const cen: Buffer[] = [];
   let off = 0;
   const now = new Date();
   const dT = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
@@ -75,25 +70,26 @@ function zipBuild(files) {
   return Buffer.concat([...parts, cd, e]);
 }
 
-/** @param {Block[]} blocks */
-function docxBuild(blocks) {
-  /** @param {unknown} v */
-  const X = v => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  /** @type {Record<string, string>} */
-  const ST = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', q: 'Quote', small: 'Small', li: 'ListPara' };
+export function docxBuild(blocks: Block[]): Buffer {
+  const X = (v: unknown) =>
+    String(v ?? '')
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const ST: Record<string, string> = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', q: 'Quote', small: 'Small', li: 'ListPara' };
   const body = blocks
     .filter(b => b && String(b.t || '').trim())
     .map(b => `<w:p>${ST[b.s] ? `<w:pPr><w:pStyle w:val="${ST[b.s]}"/></w:pPr>` : ''}<w:r><w:t xml:space="preserve">${b.s === 'li' ? '• ' : ''}${String(b.t).split('\n').map(X).join('</w:t></w:r><w:r><w:br/><w:t xml:space="preserve">')}</w:t></w:r></w:p>`)
     .join('');
   const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  /**
-   * @param {string} id
-   * @param {string} name
-   * @param {number} sz
-   * @param {{ bold?: number, i?: number, b?: number, a?: number, lvl?: number, ind?: number, c?: string }} [o]
-   */
-  const sty = (id, name, sz, o = {}) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="${o.b || 0}" w:after="${o.a || 120}"/>${o.lvl != null ? `<w:outlineLvl w:val="${o.lvl}"/>` : ''}${o.ind ? `<w:ind w:left="${o.ind}"/>` : ''}</w:pPr><w:rPr>${o.bold ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
+  const sty = (
+    id: string,
+    name: string,
+    sz: number,
+    o: { bold?: number; i?: number; b?: number; a?: number; lvl?: number; ind?: number; c?: string } = {},
+  ) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="${o.b || 0}" w:after="${o.a || 120}"/>${o.lvl != null ? `<w:outlineLvl w:val="${o.lvl}"/>` : ''}${o.ind ? `<w:ind w:left="${o.ind}"/>` : ''}</w:pPr><w:rPr>${o.bold ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
   const styles = `${XH}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${sty('Heading1', 'heading 1', 36, { bold: 1, b: 120, a: 160, lvl: 0 })}${sty('Heading2', 'heading 2', 28, { bold: 1, b: 280, a: 100, lvl: 1 })}${sty('Heading3', 'heading 3', 24, { bold: 1, b: 180, a: 80, lvl: 2 })}${sty('Quote', 'Quote', 22, { ind: 360, c: '444444', a: 60 })}${sty('Small', 'Small', 18, { c: '7A7266' })}${sty('ListPara', 'List Paragraph', 22, { ind: 240, a: 60 })}</w:styles>`;
   return zipBuild([
     { name: '[Content_Types].xml', data: `${XH}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
@@ -104,28 +100,24 @@ function docxBuild(blocks) {
   ]);
 }
 
-/** @param {Block[]} bl */
-function blocksText(bl) {
+export function blocksText(bl: Block[]): string {
   return bl
     .filter(b => b && String(b.t || '').trim())
     .map(b => b.s === 'h1' ? `# ${b.t}` : b.s === 'h2' ? `\n## ${b.t}` : b.s === 'h3' ? `\n### ${b.t}` : b.s === 'li' ? `- ${b.t}` : b.s === 'q' ? `> ${String(b.t).replace(/\n/g, '\n> ')}` : b.t)
     .join('\n');
 }
 
-function nlmToday() {
+function nlmToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** @param {Record<string, unknown>} r */
-function refLine(r) {
+function refLine(r: Record<string, unknown>): string {
   return [r.authors, r.year ? `(${r.year})` : '', r.title, r.venue].filter(Boolean).join('. ');
 }
 
-/** @param {Array<Record<string, unknown>> | undefined} hs */
-function hlBlocks(hs) {
-  /** @type {Block[]} */
-  const out = [];
+function hlBlocks(hs: Array<Record<string, unknown>> | undefined): Block[] {
+  const out: Block[] = [];
   for (const h of (hs || []).slice().sort((a, b) => (Number(a.page) || 0) - (Number(b.page) || 0))) {
     const pg = h.page ? `p.${h.page}` : '';
     if (h.kind === 'pn') {
@@ -142,41 +134,34 @@ function hlBlocks(hs) {
   return out;
 }
 
-/** @type {Record<string, string>} */
-const NTYPE = { data: '資料來源', process: '元件／模組', model: '模型／方法', output: '產出', decision: '決策點' };
-/** @type {Record<string, string>} */
-const TYL = { pdf: 'PDF', doc: '文件', slides: '簡報', paper: '論文', video: '影片', web: '網頁', image: '圖片', sheet: '表格', other: '其他' };
+const NTYPE: Record<string, string> = { data: '資料來源', process: '元件／模組', model: '模型／方法', output: '產出', decision: '決策點' };
+const TYL: Record<string, string> = { pdf: 'PDF', doc: '文件', slides: '簡報', paper: '論文', video: '影片', web: '網頁', image: '圖片', sheet: '表格', other: '其他' };
 
-/**
- * @typedef {{
- *   conf: { nlmDir?: string },
- *   saveConf: () => void,
- *   defaultDownloadsDir?: () => string,
- *   booksId: string,
- *   projects: {
- *     getMeta: (pid: string) => Record<string, unknown> | null,
- *     items: (pid: string, col: 'tabs' | 'refs') => Record<string, Record<string, unknown>>,
- *     getItem: (pid: string, col: 'tabs' | 'refs', id: string) => Record<string, unknown> | null,
- *   },
- *   paperDir: (pid: string, rid: string) => string,
- *   readPaper: (pid: string, rid: string) => Record<string, unknown> | null,
- *   teachFile: () => string,
- *   ideasFile: () => string,
- *   tfileOf: (cid: string, mid: string) => string | null,
- *   readBody: (req: import('node:http').IncomingMessage) => Promise<Record<string, unknown>>,
- *   sendJSON: (res: import('node:http').ServerResponse, obj: unknown, code?: number) => void,
- *   err: (res: import('node:http').ServerResponse, code: number, msg: string) => void,
- *   chooseDirectory?: ((defaultPath: string) => Promise<{ canceled: boolean, filePaths: string[] }>) | null,
- *   openPath?: ((dir: string) => Promise<unknown>) | null,
- *   isDesktop?: boolean,
- *   ID_RE?: RegExp,
- * }} NlmHandlerDeps
- */
+export interface NlmHandlerDeps {
+  conf: { nlmDir?: string };
+  saveConf: () => void;
+  defaultDownloadsDir?: () => string;
+  booksId: string;
+  projects: {
+    getMeta: (pid: string) => unknown;
+    items: (pid: string, col: 'tabs' | 'refs') => Record<string, object>;
+    getItem: (pid: string, col: 'tabs' | 'refs', id: string) => unknown;
+  };
+  paperDir: (pid: string, rid: string) => string;
+  readPaper: (pid: string, rid: string) => Record<string, unknown> | null;
+  teachFile: () => string;
+  ideasFile: () => string;
+  tfileOf: (cid: string, mid: string) => string | null;
+  readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
+  sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err: (res: ServerResponse, code: number, msg: string) => void;
+  chooseDirectory?: ((defaultPath: string) => Promise<{ canceled: boolean; filePaths: string[] }>) | null;
+  openPath?: ((dir: string) => Promise<unknown>) | null;
+  isDesktop?: boolean;
+  ID_RE?: RegExp;
+}
 
-/**
- * @param {NlmHandlerDeps} deps
- */
-function createNlmHandler(deps) {
+export function createNlmHandler(deps: NlmHandlerDeps) {
   const {
     conf, saveConf, booksId, projects, paperDir, readPaper,
     teachFile, ideasFile, tfileOf, readBody, sendJSON, err,
@@ -189,18 +174,15 @@ function createNlmHandler(deps) {
     ? conf.nlmDir
     : path.join(downloadsDir(), 'Javis Studio NotebookLM');
 
-  /** @param {string} pid */
-  function projRefs(pid) {
-    const refs = Object.values(projects.items(pid, 'refs'));
+  function projRefs(pid: string): Record<string, Record<string, unknown>> {
+    const refs = Object.values(projects.items(pid, 'refs')) as Record<string, unknown>[];
     return Object.fromEntries(refs.filter(ref => typeof ref.id === 'string').map(ref => [String(ref.id), ref]));
   }
 
-  /** @param {string} pid @param {string[]} rids */
-  function nlmProjectNotes(pid, rids) {
-    const meta = projects.getMeta(pid) || {};
+  function nlmProjectNotes(pid: string, rids: string[]): Block[] {
+    const meta = (projects.getMeta(pid) || {}) as Record<string, unknown>;
     const refs = projRefs(pid);
-    /** @type {Block[]} */
-    const bl = [
+    const bl: Block[] = [
       { s: 'h1', t: `${meta.name || '專案'}：我的閱讀筆記` },
       { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` },
     ];
@@ -208,7 +190,7 @@ function createNlmHandler(deps) {
     for (const rid of rids) {
       const r = refs[rid] || {};
       const pp = readPaper(pid, rid) || {};
-      const n = /** @type {{ highlights?: Array<Record<string, unknown>> }} */ (readJSON(path.join(paperDir(pid, rid), 'notes.json')) || {});
+      const n = (readJSON(path.join(paperDir(pid, rid), 'notes.json')) || {}) as { highlights?: Array<Record<string, unknown>> };
       bl.push({ s: 'h2', t: String(r.title || pp.refTitle || rid) }, { s: 'small', t: [r.authors, r.year, r.venue].filter(Boolean).join(' · ') });
       const hb = hlBlocks(n.highlights);
       bl.push(...(hb.length ? hb : [{ s: 'small', t: '（還沒有劃線或筆記）' }]));
@@ -216,36 +198,32 @@ function createNlmHandler(deps) {
     return bl;
   }
 
-  /** @param {string} pid */
-  function nlmProjectStruct(pid) {
-    const meta = projects.getMeta(pid) || {};
+  function nlmProjectStruct(pid: string): Block[] {
+    const meta = (projects.getMeta(pid) || {}) as Record<string, unknown>;
     const refs = projRefs(pid);
-    /** @type {Record<string, Record<string, unknown>>} */
-    const byKey = {};
+    const byKey: Record<string, Record<string, unknown>> = {};
     Object.values(refs).forEach(r => {
       if (r.key) byKey[String(r.key)] = r;
       if (r.id) byKey[String(r.id)] = r;
     });
-    /** @param {string} k */
-    const cite = k => {
+    const cite = (k: string) => {
       const r = byKey[k];
       if (!r) return k;
       const a = String(r.authors || '').split(/;|,| and /)[0].trim().split(' ').pop();
       return `${a || r.title}${r.year ? ' ' + r.year : ''}`;
     };
-    /** @type {Block[]} */
-    const bl = [
+    const bl: Block[] = [
       { s: 'h1', t: `${meta.name || '專案'}：研究架構` },
       { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` },
     ];
     if (meta.topic) bl.push({ s: 'p', t: `研究主題：${meta.topic}` });
     if (meta.journal || meta.target) bl.push({ s: 'p', t: `目標期刊：${meta.journal || meta.target}` });
-    const tabs = Array.isArray(meta.tabs) ? /** @type {Array<Record<string, unknown>>} */ (meta.tabs) : [];
+    const tabs = Array.isArray(meta.tabs) ? (meta.tabs as Array<Record<string, unknown>>) : [];
     for (const tb of tabs) {
-      const t = projects.getItem(pid, 'tabs', String(tb.id || '')) || {};
+      const t = (projects.getItem(pid, 'tabs', String(tb.id || '')) || {}) as Record<string, unknown>;
       bl.push({ s: 'h2', t: [tb.sec, tb.name].filter(Boolean).join(' ') || '頁籤' });
       if (t.goal) bl.push({ s: 'p', t: `這一節要說明：${t.goal}` });
-      const rawNodes = Array.isArray(t.nodes) ? /** @type {Array<Record<string, unknown>>} */ (t.nodes) : [];
+      const rawNodes = Array.isArray(t.nodes) ? (t.nodes as Array<Record<string, unknown>>) : [];
       const ns = rawNodes.slice().sort((a, b) => (Number(a.x) || 0) - (Number(b.x) || 0) || (Number(a.y) || 0) - (Number(b.y) || 0));
       for (const n of ns) {
         bl.push({ s: 'h3', t: `【${NTYPE[String(n.type || '')] || '泡泡'}】${n.title || ''}` });
@@ -266,24 +244,27 @@ function createNlmHandler(deps) {
     return bl;
   }
 
-  /** @param {string} rid */
-  function nlmBookNotes(rid) {
-    const pp = /** @type {{ meta?: { title?: string }, refTitle?: string }} */ (readPaper(booksId, rid) || {});
-    const st = /** @type {{ book?: { chapters?: Array<{ id: string, title: string, start: number, end?: number }> }, summary?: Record<string, Record<string, unknown>>, cards?: Array<{ front?: string, back?: string }> }} */ (readJSON(path.join(paperDir(booksId, rid), 'study.json')) || {});
-    const n = /** @type {{ highlights?: Array<Record<string, unknown>> }} */ (readJSON(path.join(paperDir(booksId, rid), 'notes.json')) || {});
+  function nlmBookNotes(rid: string) {
+    const pp = (readPaper(booksId, rid) || {}) as { meta?: { title?: string }; refTitle?: string };
+    const st = (readJSON(path.join(paperDir(booksId, rid), 'study.json')) || {}) as {
+      book?: { chapters?: Array<{ id: string; title: string; start: number; end?: number }> };
+      summary?: Record<string, Record<string, unknown>>;
+      cards?: Array<{ front?: string; back?: string }>;
+    };
+    const n = (readJSON(path.join(paperDir(booksId, rid), 'notes.json')) || {}) as { highlights?: Array<Record<string, unknown>> };
     const title = (pp.meta && pp.meta.title) || pp.refTitle || '書';
     const chs = ((st.book || {}).chapters || []).slice().sort((a, b) => a.start - b.start);
     const hs = n.highlights || [];
-    /** @type {Block[]} */
-    const bl = [
+    const bl: Block[] = [
       { s: 'h1', t: `《${title}》我的讀書筆記` },
       { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` },
     ];
-    /** @param {unknown} v */
-    const L = v => Array.isArray(v)
-      ? v.map(x => typeof x === 'string' ? x : [x.term || x.name || x.title, x.desc || x.def || x.explain || x.text].filter(Boolean).join('：')).filter(Boolean)
+    const L = (v: unknown): string[] => Array.isArray(v)
+      ? v.map((x: Record<string, unknown> | string) => typeof x === 'string'
+        ? x
+        : [x.term || x.name || x.title, x.desc || x.def || x.explain || x.text].filter(Boolean).join('：')).filter(Boolean)
       : v ? [String(v)] : [];
-    const used = new Set();
+    const used = new Set<Record<string, unknown>>();
     for (const c of chs) {
       bl.push({ s: 'h2', t: c.title });
       const sm = (st.summary || {})[c.id];
@@ -311,14 +292,12 @@ function createNlmHandler(deps) {
     return { title, bl };
   }
 
-  /** @param {string} iid */
-  function nlmIdea(iid) {
-    const data = /** @type {{ ideas?: Array<Record<string, unknown>> }} */ (readJSON(ideasFile()) || {});
+  function nlmIdea(iid: string) {
+    const data = (readJSON(ideasFile()) || {}) as { ideas?: Array<Record<string, unknown>> };
     const x = (data.ideas || []).find(i => i.id === iid);
     if (!x) throw new Error('找不到這個點子');
-    const rq = /** @type {Record<string, string>} */ (x.rq || {});
-    /** @type {Block[]} */
-    const bl = [
+    const rq = (x.rq || {}) as Record<string, string>;
+    const bl: Block[] = [
       { s: 'h1', t: `論文點子：${x.title}` },
       { s: 'small', t: `Javis Studio 匯出・${nlmToday()}` },
     ];
@@ -330,32 +309,29 @@ function createNlmHandler(deps) {
     if (x.notes) bl.push({ s: 'h2', t: '筆記' }, { s: 'p', t: String(x.notes) });
     if (Array.isArray(x.clips) && x.clips.length) {
       bl.push({ s: 'h2', t: '閱讀摘錄' });
-      /** @type {Array<Record<string, unknown>>} */ (x.clips).forEach(c => bl.push({ s: 'q', t: `「${c.text}」（${[c.from, c.page ? 'p.' + c.page : ''].filter(Boolean).join('，')}）` }));
+      (x.clips as Array<Record<string, unknown>>).forEach(c => bl.push({ s: 'q', t: `「${c.text}」（${[c.from, c.page ? 'p.' + c.page : ''].filter(Boolean).join('，')}）` }));
     }
     if (Array.isArray(x.reading) && x.reading.length) {
       bl.push({ s: 'h2', t: '閱讀清單' });
-      /** @type {Array<Record<string, unknown>>} */ (x.reading).forEach(r => bl.push({ s: 'li', t: `${refLine(r)}${r.link ? ' ' + r.link : ''}${r.why ? `\n相關原因：${r.why}` : ''}` }));
+      (x.reading as Array<Record<string, unknown>>).forEach(r => bl.push({ s: 'li', t: `${refLine(r)}${r.link ? ' ' + r.link : ''}${r.why ? `\n相關原因：${r.why}` : ''}` }));
     }
     if (x.crit) bl.push({ s: 'h2', t: '對這個點子的質疑（Claude）' }, { s: 'p', t: String(x.crit) });
     return { title: String(x.title || ''), bl };
   }
 
-  /**
-   * @param {import('node:http').IncomingMessage} req
-   * @param {import('node:http').ServerResponse} res
-   * @param {string[]} p
-   * @param {string | undefined} m
-   * @returns {Promise<boolean>}
-   */
-  return async function handleNlm(req, res, p, m) {
+  return async function handleNlm(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     if (p[1] !== 'nlm') return false;
     if (m === 'GET' && p.length === 2) {
       sendJSON(res, { dir: nlmRoot(), custom: !!(conf.nlmDir && fs.existsSync(conf.nlmDir)), desk: isDesktop });
       return true;
     }
     if (m === 'POST' && p[2] === 'choose') {
-      /** @type {Record<string, unknown>} */
-      let body = {};
+      let body: Record<string, unknown> = {};
       try {
         const parsed = await readBody(req);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
@@ -382,18 +358,15 @@ function createNlmHandler(deps) {
       return true;
     }
     if (m === 'POST' && (p[2] === 'export' || p[2] === 'text')) {
-      /** @type {Record<string, unknown>} */
-      let b;
+      let b: Record<string, unknown>;
       try { b = await readBody(req); } catch (e) { err(res, 400, e instanceof Error ? e.message : String(e)); return true; }
       try {
         let name = '';
-        /** @type {Array<{ f: string, bl: Block[] }>} */
-        const docs = [];
-        /** @type {Array<{ src: string, name: string, ext?: string }>} */
-        const pdfs = [];
+        const docs: Array<{ f: string; bl: Block[] }> = [];
+        const pdfs: Array<{ src: string; name: string; ext?: string }> = [];
         if (b.kind === 'project' && idRe.test(String(b.pid || ''))) {
           const pid = String(b.pid);
-          const meta = projects.getMeta(pid);
+          const meta = projects.getMeta(pid) as Record<string, unknown> | null;
           if (!meta) throw new Error('找不到這個專案');
           name = String(meta.name || '');
           const refs = projRefs(pid);
@@ -414,20 +387,22 @@ function createNlmHandler(deps) {
           if (b.pdf !== false && fs.existsSync(f)) pdfs.push({ src: f, name: x.title });
         } else if (b.kind === 'course' && idRe.test(String(b.cid || ''))) {
           const cid = String(b.cid);
-          const T = /** @type {{ courses?: Array<Record<string, unknown>>, schools?: Array<Record<string, unknown>>, terms?: Array<Record<string, unknown>> }} */ (readJSON(teachFile()) || {});
+          const T = (readJSON(teachFile()) || {}) as {
+            courses?: Array<Record<string, unknown>>;
+            schools?: Array<Record<string, unknown>>;
+            terms?: Array<Record<string, unknown>>;
+          };
           const c = (T.courses || []).find(x => x.id === cid);
           if (!c) throw new Error('找不到這門課');
           const sc = (T.schools || []).find(x => x.id === c.school) || {};
           const tm = (T.terms || []).find(x => x.id === c.term) || {};
           name = `${c.name} ${tm.name || ''}`.trim();
-          /** @param {string} k */
-          const useL = k => /^w\d+$/.test(k) ? `第${k.slice(1)}週` : k;
-          /** @type {Block[]} */
-          const bl = [
+          const useL = (k: string) => /^w\d+$/.test(k) ? `第${k.slice(1)}週` : k;
+          const bl: Block[] = [
             { s: 'h1', t: `${c.name}：課程教材與參考資料` },
             { s: 'small', t: [sc.name, c.dept, tm.name, `Javis Studio 匯出・${nlmToday()}`].filter(Boolean).join('・') },
           ];
-          const weeks = /** @type {Record<string, { topic?: string, mat?: string }>} */ (c.weeks || {});
+          const weeks = (c.weeks || {}) as Record<string, { topic?: string; mat?: string }>;
           const wk = Object.entries(weeks)
             .filter(([, w]) => w && (w.topic || w.mat))
             .sort((a, z) => Number(a[0]) - Number(z[0]));
@@ -435,7 +410,7 @@ function createNlmHandler(deps) {
             bl.push({ s: 'h2', t: '每週主題' });
             wk.forEach(([n, w]) => bl.push({ s: 'li', t: `第${n}週：${w.topic || ''}${w.mat ? `（教材：${w.mat}）` : ''}` }));
           }
-          const ms = (Array.isArray(c.mats) ? /** @type {Array<Record<string, unknown>>} */ (c.mats) : []).filter(Boolean);
+          const ms = (Array.isArray(c.mats) ? (c.mats as Array<Record<string, unknown>>) : []).filter(Boolean);
           if (ms.length) {
             bl.push({ s: 'h2', t: '參考資料' });
             ms.forEach(mat => {
@@ -448,7 +423,7 @@ function createNlmHandler(deps) {
           docs.push({ f: '00 參考資料清單', bl });
           const wantRids = Array.isArray(b.rids) ? b.rids.map(String) : [];
           for (const mat of ms) {
-            const fileObj = /** @type {{ ext?: string } | undefined} */ (mat.file);
+            const fileObj = mat.file as { ext?: string } | undefined;
             if (mat.kind === 'file' && wantRids.includes(String(mat.id)) && /^(pdf|docx|pptx|txt|md|csv|epub)$/.test(fileObj?.ext || '')) {
               const f = tfileOf(String(mat.cid || c.id), String(mat.id));
               if (f) pdfs.push({ src: f, name: String(mat.title || mat.id), ext: fileObj?.ext });
@@ -467,9 +442,8 @@ function createNlmHandler(deps) {
         }
         const dir = path.join(nlmRoot(), nlmName(name, 60));
         fs.mkdirSync(dir, { recursive: true });
-        /** @type {string[]} */
-        const files = [];
-        const used = new Set();
+        const files: string[] = [];
+        const used = new Set<string>();
         for (const d of docs) {
           const fn = nlmName(d.f) + '.docx';
           fs.writeFileSync(path.join(dir, fn), docxBuild(d.bl));
@@ -495,11 +469,3 @@ function createNlmHandler(deps) {
     return false;
   };
 }
-
-module.exports = {
-  createNlmHandler,
-  nlmName,
-  zipBuild,
-  docxBuild,
-  blocksText,
-};
