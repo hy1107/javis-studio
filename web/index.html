@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer, createPaperShelfRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1528,7 +1528,8 @@ const renderIdeaDetail = createIdeaDetailRenderer();
 const renderManuscripts = createManuscriptsRenderer();
 const renderSubmitView = createSubmitRenderer();
 const renderWeekStrip = createWeekStripRenderer();
-function unmountShelfReact(){renderManuscripts(null,null);renderSubmitView(null,null)}
+const renderPaperShelf = createPaperShelfRenderer();
+function unmountShelfReact(){renderManuscripts(null,null);renderSubmitView(null,null);renderPaperShelf(null,null)}
 function buildHomeSectionsProps(){
  const pq=hpQ.toLowerCase(),pAll=homePapers;
  const pFiltered=pAll.filter(x=>(!pq||[x.title,x.authors,x.key,x.venue].join(' ').toLowerCase().includes(pq))&&(hpProj==='all'||(hpProj==='inbox'?x.inbox:x.pid===hpProj))&&(hpSt==='all'||x.status===hpSt))
@@ -2294,22 +2295,23 @@ $('#shelf').addEventListener('click',async e=>{const c=e.target.closest('[data-c
  const cb=e.target.closest('[data-catbtn]');if(cb){e.stopPropagation();catPop(cb.dataset.catbtn,cb)}});
 /* ---------- 論文頁（每個專案一頁） ---------- */
 let shelfF='all',shelfPoll=null;
-function renderShelf(){unmountShelfReact();const el=$('#shelf');if(!P||view!=='papers'){clearInterval(shelfPoll);shelfPoll=null;return}el.dataset.v='papers';if(synthOpen){clearInterval(shelfPoll);shelfPoll=null;renderSynthView();return}
+function renderShelf(){const el=$('#shelf');if(!P||view!=='papers'){clearInterval(shelfPoll);shelfPoll=null;return}el.dataset.v='papers';if(synthOpen){clearInterval(shelfPoll);shelfPoll=null;unmountShelfReact();renderSynthView();return}
  if(renderShelf.pid!==P.meta.id){renderShelf.pid=P.meta.id;shelfCat='all';synthList=[];synthCache={};loadSynthList().then(()=>{if(view==='papers'&&!synthOpen)renderShelf()})}
  if(shelfCat!=='all'&&shelfCat!=='none'&&!cats().some(c=>c.id===shelfCat))shelfCat='all';$('#refCount').textContent=Object.keys(P.refs).length;
  const has=refList().filter(r=>papers[r.id]&&papers[r.id].hasPdf),no=refList().filter(r=>!(papers[r.id]&&papers[r.id].hasPdf)),cnt=k=>has.filter(r=>papers[r.id].status===k).length;
  const inCat=r=>shelfCat==='all'?true:shelfCat==='none'?!refCats(r).length:refCats(r).includes(shelfCat);
  const list=has.filter(r=>(shelfF==='all'||papers[r.id].status===shelfF)&&inCat(r)).sort((a,b)=>(papers[b.id].addedAt||0)-(papers[a.id].addedAt||0));
- el.innerHTML=`<div class="sw2"><div class="shh"><h1>${P.meta.inbox?'未分專案':'論文'}</h1><span class="hint">${P.meta.inbox?'還沒決定放進哪個專案的論文。之後可以按每篇的「移到…」放進專案。':'加入 PDF 後會在背景翻譯成繁體中文，可以劃線、寫筆記、問 AI。'}</span><button id="clipBtn" title="從論文截取的圖表">素材夾</button></div>
- <div class="shadd" id="shelfAdd"></div>
- ${has.length?catBarHTML(has):''}
- ${has.length?`<div class="seg">${[['all','全部',has.length],['unread','未讀',cnt('unread')],['reading','閱讀中',cnt('reading')],['read','已讀',cnt('read')]].map(([k,t,n])=>`<button data-sf="${k}" class="${shelfF===k?'on':''}">${t}（${n}）</button>`).join('')}</div>
- <div class="ppgrid">${list.map(r=>{const s=papers[r.id],t=s.trans,N=t.target||0,pc=N&&t.state!=='none'?Math.round((t.targetDone||0)/N*100):0;return`<article class="pp" tabindex="0" data-read="${esc(r.id)}" aria-label="閱讀 ${esc(r.title||r.key)}">
-  <h3>${esc(r.title||r.key)}</h3><div class="au">${esc([r.key,r.authors&&trunc(r.authors,50),r.year].filter(Boolean).join(' · '))}</div>
-  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${statBadge(s)}${refCats(r).map(id=>`<span class="ctag">${esc(catName(id))}</span>`).join('')}</div><div class="pr"><span class="bar"><i style="width:${pc}%"></i></span><span>${esc(transLabel(s))}</span></div>
-  <div class="row"><button class="pri" data-read="${esc(r.id)}">閱讀</button><button class="ghost" data-catbtn="${esc(r.id)}">分類</button><button class="ghost" data-cite-btn="${esc(r.id)}">複製引用</button><button class="ghost" data-move="${esc(r.id)}">移到…</button></div></article>`}).join('')||'<p class="hint">沒有符合的論文。</p>'}</div>`:'<p class="hint">還沒有論文。把 PDF 拖到上面的框裡就可以開始。</p>'}
- ${synthListHTML()}
- ${no.length?`<div class="nopdf"><h3>文獻庫裡還沒附 PDF 的文獻（${no.length}）</h3>${no.map(r=>`<div class="nprow"><span class="n">${esc(r.title||r.key)}<span class="hint">　${esc([r.key,r.year].filter(Boolean).join(' · '))}</span></span><button data-attach="${esc(r.id)}">附上 PDF</button></div>`).join('')}</div>`:''}</div>`;
+ renderManuscripts(null,null);renderSubmitView(null,null);
+ renderPaperShelf(el,{
+  inbox:!!P.meta.inbox,
+  totalWithPdf:has.length,
+  counts:{unread:cnt('unread'),reading:cnt('reading'),read:cnt('read')},
+  activeFilter:shelfF,
+  catBarHtml:has.length?catBarHTML(has):'',
+  cards:list.map(r=>{const s=papers[r.id],t=s.trans,N=t.target||0,pc=N&&t.state!=='none'?Math.round((t.targetDone||0)/N*100):0;return{id:r.id,title:r.title||r.key||'',key:r.key||'',authors:r.authors?trunc(r.authors,50):'',year:r.year||'',statusHtml:statBadge(s),categories:refCats(r).map(id=>catName(id)),progressPct:pc,transLabel:transLabel(s)}}),
+  synthListHtml:synthListHTML(),
+  noPdfItems:no.map(r=>({id:r.id,title:r.title||r.key||'',meta:[r.key,r.year].filter(Boolean).join(' · ')})),
+ });
  addPaperView($('#shelfAdd'),null,{inline:true,onAdded:()=>{loadPapers().then(()=>{renderTabs();renderShelf()})}});bindCatBar();
  clearInterval(shelfPoll);shelfPoll=Object.values(papers).some(s=>s.trans&&s.trans.state==='running')?setInterval(async()=>{if(view!=='papers'||!P||rdEl.classList.contains('on'))return;const a=$('#psrc'),keep=a&&a.value,foc=document.activeElement===a;await loadPapers();renderTabs();renderShelf();const b=$('#psrc');if(b&&keep){b.value=keep;if(foc)b.focus()}},4000):null}
 $('#shelf').addEventListener('click',e=>{if(e.target.closest('[data-catbtn],[data-ck],[data-syo],.catbar'))return;const cb=e.target.closest('[data-cite-btn]');if(cb){e.stopPropagation();return citeMenu(cb.dataset.citeBtn,cb)}const mv=e.target.closest('[data-move]');if(mv){e.stopPropagation();return movePaper(mv.dataset.move)}const f=e.target.closest('[data-sf]');if(f){shelfF=f.dataset.sf;return renderShelf()}

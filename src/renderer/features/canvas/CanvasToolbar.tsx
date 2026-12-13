@@ -41,3 +41,4 @@ export { createIdeasBoardRenderer, createIdeaDetailRenderer } from '../ideas/Ide
 export { createManuscriptsRenderer } from '../manuscripts/ManuscriptsView';
 export { createSubmitRenderer } from '../submit/SubmitView';
 export { createWeekStripRenderer } from '../teaching/WeekStripView';
+export { createPaperShelfRenderer } from '../papers/PaperShelfView';
