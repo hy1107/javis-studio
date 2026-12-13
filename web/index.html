@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1523,6 +1523,8 @@ async function refreshHome(){if(!store)return;if(LOCAL){try{homePapers=await api
 const renderHomeProjectGrid = createHomeProjectGridRenderer();
 const renderHomeTrash = createHomeTrashRenderer();
 const renderHomeSections = createHomeSectionsRenderer();
+const renderIdeasBoard = createIdeasBoardRenderer();
+const renderIdeaDetail = createIdeaDetailRenderer();
 function buildHomeSectionsProps(){
  const pq=hpQ.toLowerCase(),pAll=homePapers;
  const pFiltered=pAll.filter(x=>(!pq||[x.title,x.authors,x.key,x.venue].join(' ').toLowerCase().includes(pq))&&(hpProj==='all'||(hpProj==='inbox'?x.inbox:x.pid===hpProj))&&(hpSt==='all'||x.status===hpSt))
@@ -1541,21 +1543,37 @@ function buildHomeSectionsProps(){
   skills:{items:skillItems,formatWhen:fmtWhen}
  };
 }
-function unmountHomeReact(){renderHomeProjectGrid(null,null);renderHomeSections(null,null);renderHomeTrash(null,null)}
+function unmountHomeReact(){renderHomeProjectGrid(null,null);renderHomeSections(null,null);renderHomeTrash(null,null);renderIdeasBoard(null,null);renderIdeaDetail(null,null)}
+function buildIdeasBoardProps(){
+ const projectNames={};projects.forEach(p=>{if(p&&p.id)projectNames[p.id]=p.name||''});
+ return{loaded:!!ID,ideas:ID?ID.ideas:[],statusLabels:IST,projectNames,truncate:trunc};
+}
+function buildIdeaDetailProps(x){
+ const cp=x.pid&&projects.find(p=>p.id===x.pid);
+ const inLib=r=>{const t=normT(r.title);const m=homePapers.find(p=>normT(p.title)===t);return m?{pid:m.pid,rid:m.rid}:null};
+ return{
+  idea:x,statusLabels:IST,sourceLabels:ISRC,
+  canvasProjectName:cp?(cp.name||''):null,
+  linkedProjectExists:!!(x.project&&projects.find(p=>p.id===x.project)),
+  hasClaude:!!sample,critHtml:x.crit?msMd(x.crit):'',critWhen:x.critAt?fmtWhen(x.critAt):'',
+  matchedInLib:(x.reading||[]).map(inLib),truncate:trunc
+ };
+}
 function renderHome(){const el=$('#home');if(!store){unmountHomeReact();el.innerHTML='<div class="hw"><div class="hempty"><h2>連線中…</h2></div></div>';return}
  if(LOCAL&&homeMode==='home'){unmountHomeReact();if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML=`<div class="hw hdash">${weekStripHTML()}</div>`;return}
  if(LOCAL&&homeMode==='teach'){unmountHomeReact();if(!TD){el.innerHTML=teachHTML();loadTeach().then(()=>{if(!P)renderHome()});return}const y=scrollY;el.innerHTML=teachHTML();el.querySelectorAll('.ttab textarea').forEach(tAuto);window.scrollTo(0,y);return}
  if(LOCAL){if(!ID){loadIdeas().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}if(!TD){loadTeach().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}
-  if(IV.open&&ID){const h=homeIdeaPage();if(h){unmountHomeReact();el.innerHTML=h;el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}}}
+  if(IV.open&&ID){const x=idOf(IV.open);if(x){unmountHomeReact();el.innerHTML='<div id="ideaDetailMount"></div>';renderIdeaDetail($('#ideaDetailMount'),buildIdeaDetailProps(x));el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}IV.open=null}}
  const k=hSortKey(),list=[...projects].filter(p=>!hid(p)).sort(k==='name'?(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'zh-Hant'):k==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):(a,b)=>pTime(b)-pTime(a));
  const bkOn=homeBk&&homeBk.enabled&&homeBk.dir,st=claudeSt;
  unmountHomeReact();
- el.innerHTML=`<div class="hw">${LOCAL?ideasHTML():''}<div class="hh${LOCAL?' hh3':''}"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
+ el.innerHTML=`<div class="hw"><div id="homeIdeasMount"></div><div class="hh${LOCAL?' hh3':''}"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
  <div id="homeGridMount"></div>
  <div id="homeSectionsMount"></div>
  <div id="homeTrashMount"></div>
  <div class="hstat"><span>自動備份：${bkOn?(homeBk.lastError?'<b style="color:var(--bad)">上次失敗</b>':`已開啟，上次檢查 ${esc(fmtAgo(homeBk.last))}`):'<b style="color:var(--warn)">未開啟</b>'}<button id="hBk">${bkOn?'設定':'開啟'}</button></span>
  <span>Claude Code：${st?(st.found?'已連上':'<b style="color:var(--warn)">沒有找到</b>'):'偵測中…'}</span></div></div>`;
+ if(LOCAL)renderIdeasBoard($('#homeIdeasMount'),buildIdeasBoardProps());
  renderHomeProjectGrid($('#homeGridMount'),{projects:list,stats:homeStats,backup:homeBk,local:LOCAL,formatWhen:fmtWhen});
  if(LOCAL)renderHomeSections($('#homeSectionsMount'),buildHomeSectionsProps());
  renderHomeTrash($('#homeTrashMount'),{items:homeTrash,formatWhen:fmtWhen});
@@ -1917,32 +1935,7 @@ function weekStripHTML(){if(!LOCAL)return'';const nowM=monOf(today0()),mon=wkMon
   ...due.map(x=>`<button class="wki due" data-wkd="${esc(x.pid)}" title="${esc(x.project+'・'+x.doc)}"><b>週${DOW[(pdt(x.due).getDay()+6)%7]} ${fmd(pdt(x.due))} 截止</b>${esc(trunc(x.text,40))}</button>`)];
  const dash=homeMode==='home';return`<div class="wks${wkOff&&!dash?' off':''}"><div class="hh2"><h2>${dash?'':''}本週行程</h2><span class="cnt">${fmd(mon)}–${fmd(addD(mon,6))}</span><button class="ghost" data-wk="-" aria-label="上一週">‹</button>${+mon!==+nowM?'<button class="ghost" data-wk="0">本週</button>':''}<button class="ghost" data-wk="+" aria-label="下一週">›</button>${dash?'':`<button class="ghost" data-wk="t">${wkOff?'展開':'收合'}</button>`}</div>
  ${wkOff&&!dash?'':`${chips.length?`<div class="wkchips"><span class="hint">截止與沒排時間的：</span>${chips.join('')}</div>`:''}${TD?gridHTML(items):''}`}</div>`}
-/* 主頁：點子板 */
-function ideasHTML(){if(!LOCAL)return'';if(!ID)return'<div class="hsec2"><div class="hh2"><h2>點子與規劃</h2></div><p class="hint">載入中…</p></div>';
- const L=ID.ideas,col=s=>L.filter(x=>x.st===s),card=x=>`<div class="idc" draggable="true" data-idea="${esc(x.id)}" tabindex="0"><b>${esc(x.title||'（沒有標題）')}</b>${x.desc?`<div class="hint">${esc(trunc(x.desc,70))}</div>`:''}<div class="idm">${(x.tags||[]).map(t=>`<span class="idt">${esc(t)}</span>`).join('')}${(x.reading||[]).length?`<span class="hint">閱讀 ${x.reading.length}</span>`:''}${x.pid?'<span class="hint">有流程圖</span>':''}</div></div>`;
- const rest=[...col('done'),...col('park')];
- return`<div class="hsec2 ids"><div class="hh2"><h2>點子與規劃</h2><span class="cnt">${L.length} 個</span></div>
- <input id="idQ" class="idq" placeholder="想到新論文的點子？打一句話按 Enter 存起來" maxlength="200">
- <div class="idb">${['idea','eval','plan'].map(s=>`<div class="idcol" data-idcol="${s}"><div class="idh">${IST[s]}<span>${col(s).length}</span></div>${col(s).map(card).join('')||'<p class="hint idph">拖到這裡</p>'}</div>`).join('')}</div>
- ${rest.length?`<details class="idrest"><summary>已開專案 ${col('done').length}・先放著 ${col('park').length}</summary><div class="idrl">${rest.map(x=>`<button class="tcl" data-idea="${esc(x.id)}"><span class="tclb"><b>${esc(x.title)}</b><span class="hint">${IST[x.st]}${x.project&&projects.find(p=>p.id===x.project)?'・'+esc(projects.find(p=>p.id===x.project).name):''}</span></span></button>`).join('')}</div></details>`:''}</div>`}
-/* 點子規劃頁 */
-function ideaPageHTML(x){const rq=x.rq||{},cp=x.pid&&projects.find(p=>p.id===x.pid),lib=homePapers;
- const inLib=r=>{const t=normT(r.title);return lib.find(p=>normT(p.title)===t)};
- return`<div class="hw idp"><button class="ghost" data-ia="back">‹ 回到主頁</button>
- <div class="idph2"><input id="iT" class="idti" value="${esc(x.title)}" placeholder="論文點子的標題"><select id="iS" aria-label="狀態">${Object.entries(IST).map(([k,v])=>`<option value="${k}"${x.st===k?' selected':''}>${v}</option>`).join('')}</select>${x.st==='done'&&x.project&&projects.find(p=>p.id===x.project)?`<button data-ia="goproj">打開專案</button>`:`<button class="pri" data-ia="up">升級成專案</button>`}<button data-ia="nlm">NotebookLM</button><button class="ghost danger" data-ia="del">刪除</button></div>
- <div class="grid2 idmeta"><div><label for="iD">一句話描述</label><textarea id="iD" rows="2" placeholder="這篇想做什麼">${esc(x.desc||'')}</textarea></div><div><label for="iG">標籤（用逗號分開）</label><input id="iG" value="${esc((x.tags||[]).join('、'))}" placeholder="例：推薦系統、LLM"><label for="iK">來源</label><div class="row" style="margin:0;flex-wrap:nowrap"><select id="iK" style="width:150px">${Object.entries(ISRC).map(([k,v])=>`<option value="${k}"${(x.src||{}).kind===k?' selected':''}>${v}</option>`).join('')}</select><input id="iKs" value="${esc((x.src||{}).text||'')}" placeholder="例：讀 Kang 2018 時想到"></div></div></div>
- <div class="idgrid"><div>
- <section class="ids2"><div class="idsh"><h3>研究問題</h3><span style="flex:1"></span>${sample?'<button data-ia="ai-rq">請 Claude 寫成研究問題</button><button data-ia="ai-crit">請 Claude 挑毛病</button>':''}</div>
-  ${[['bg','背景','這個領域現在怎麼做、為什麼重要'],['gap','研究缺口','現有研究還做不到或沒注意到什麼'],['q','研究問題','RQ1、RQ2…'],['contrib','預期貢獻','做完之後能帶來什麼']].map(([k,l,ph])=>`<label for="iq-${k}">${l}</label><textarea id="iq-${k}" data-rq="${k}" rows="3" placeholder="${ph}">${esc(rq[k]||'')}</textarea>`).join('')}
-  ${x.crit?`<details class="msai" open><summary>Claude 的質疑（${esc(fmtWhen(x.critAt))}）</summary>${msMd(x.crit)}</details>`:''}</section>
- <section class="ids2"><div class="idsh"><h3>流程設計</h3></div>${cp?`<p>已有流程圖：${esc(cp.name||'')}。用你熟悉的泡泡畫資料、方法、模型和產出；升級成專案時會變成第一個頁籤。</p><div class="row"><button class="pri" data-ia="canvas">打開流程圖</button></div>`:`<p class="hint">用泡泡流程圖畫出資料、方法、模型和產出。升級成專案時，這張圖會變成專案的第一個頁籤。</p><div class="row"><button class="pri" data-ia="canvas">開始畫流程圖</button></div>`}</section>
- <section class="ids2"><div class="idsh"><h3>筆記</h3></div><textarea id="iN" rows="5" placeholder="想法、可能的資料來源、要問老師的事">${esc(x.notes||'')}</textarea>
-  ${(x.clips||[]).length?`<div class="idcl">${x.clips.map((c,i)=>`<div class="idclp"><div>「${esc(c.text)}」</div><div class="hint">${esc(c.from||'')}${c.page?'・p.'+c.page:''}<button class="ghost" data-iclip="${i}" aria-label="移除">×</button></div></div>`).join('')}</div>`:'<p class="hint">讀論文或書時選取一段文字，按「存成點子」，會出現在這裡。</p>'}</section>
- </div><aside><section class="ids2"><div class="idsh"><h3>相關閱讀</h3></div>
-  <div class="row" style="margin-top:0"><button data-ia="local">從我的文獻找</button>${sample?'<button class="pri" data-ia="web">請 Claude 上網找</button>':''}</div><p class="hint">上網找會用 Claude 額度，大約 2–5 分鐘。</p>
-  ${x.local&&x.local.length?`<div class="idsub">你已經有的</div>${x.local.map(l=>`<button class="tcl" ${l.book?`data-ibook="${esc(l.rid)}"`:`data-hp="${esc(l.pid)}|${esc(l.rid)}"`}><span class="tclb"><b>${esc(l.title)}</b><span class="hint">${l.book?'書櫃':esc(l.project||'')}</span></span></button>`).join('')}`:''}
-  ${(x.reading||[]).length?`<div class="idsub">閱讀清單（${x.reading.length}）</div>${x.reading.map((r,i)=>{const h=inLib(r);return`<div class="idr${r.done?' done':''}"><div><a ${r.link?`href="${esc(r.link)}" target="_blank" rel="noopener"`:''}><b>${esc(r.title)}</b></a><div class="hint">${esc([trunc(r.authors||'',50),r.year,r.venue].filter(Boolean).join(' · '))}</div>${r.why?`<div class="idw">${esc(r.why)}</div>`:''}${h?`<button class="ghost idin" data-hp="${esc(h.pid)}|${esc(h.rid)}">已在文獻庫・打開</button>`:''}</div><div class="idra"><label class="chk" style="margin:0"><input type="checkbox" data-rdone="${i}" ${r.done?'checked':''}><span>讀過</span></label><button class="ghost" data-rdel="${i}" aria-label="移除">×</button></div></div>`}).join('')}`:''}
- </section></aside></div></div>`}
+/* 主頁：點子板與點子規劃頁（已遷移至 src/renderer/features/ideas/IdeasView.tsx） */
 function ideaScore(x){const txt=[x.title,x.desc,...(x.tags||[]),...Object.values(x.rq||{})].join(' ').toLowerCase();const en=new Set((txt.match(/[a-z][a-z-]{3,}/g)||[]).filter(w=>!/^(with|from|that|this|their|using|based|study|paper|into|between)$/.test(w)));
  const zh=new Set();for(const s of txt.match(/[一-鿿]{2,}/g)||[])for(let i=0;i<s.length-1;i++)zh.add(s.slice(i,i+2));
  return t=>{t=String(t||'').toLowerCase();let n=0;en.forEach(w=>{if(t.includes(w))n+=2});zh.forEach(w=>{if(t.includes(w))n+=1});return n}}
@@ -1974,7 +1967,6 @@ function ideaFromReader(text,page){if(!ID)return loadIdeas().then(()=>ideaFromRe
  <div class="row"><button class="pri" id="ifGo">存起來</button><button class="ghost" data-x>取消</button></div>`,{sticky:1});
  $('#ifT').onchange=e=>{$('#ifNw').style.display=e.target.value?'none':''};
  $('#ifGo').onclick=()=>{const c={text:String(text).slice(0,2000),from,page:page||0,at:Date.now()};let x=idOf($('#ifT').value);if(!x){const t=$('#ifN').value.trim();if(!t){$('#ifN').focus();return}x=newIdea(t,{src:{kind:'read',text:from}})}(x.clips=x.clips||[]).push(c);x.upd=Date.now();idSave();closeModal();toast('已存到點子「'+trunc(x.title,20)+'」')}}
-function homeIdeaPage(){const x=idOf(IV.open);if(!x){IV.open=null;return null}return ideaPageHTML(x)}
 /* 事件 */
 $('#home').addEventListener('keydown',e=>{if(e.target.id==='idQ'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=e.target.value.trim();if(!v)return;newIdea(v);renderHome();setTimeout(()=>{const q=$('#idQ');q&&q.focus()},10)}
  const c=e.target.closest&&e.target.closest('.idc');if(c&&e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();IV.open=c.dataset.idea;renderHome();scrollTo(0,0)}});

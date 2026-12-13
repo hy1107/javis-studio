@@ -97,6 +97,18 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   assert.match(find('#homeSectionsMount').textContent, /全部論文/);
   assert.match(find('#homeSectionsMount').textContent, /書櫃/);
   assert.match(find('#homeSectionsMount').textContent, /寫作 Skill/);
+  // 在 React 點子看板新增點子並點開 React 點子詳情頁
+  await waitUntil(() => find('#idQ'));
+  const idInput = find('#idQ');
+  idInput.value = '測試新點子';
+  idInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await waitUntil(() => find('.idc[data-idea]'));
+  assert.match(find('.idc[data-idea]').textContent, /測試新點子/);
+  find('.idc[data-idea]').click();
+  await waitUntil(() => find('#iT'));
+  assert.equal(find('#iT').value, '測試新點子');
+  find('[data-ia="back"]').click();
+  await waitUntil(() => find('#idQ'));
   await delay(100);
   assert.deepEqual(errors, []);
 });
