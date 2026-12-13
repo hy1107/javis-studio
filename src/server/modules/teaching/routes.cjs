@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { ID_RE } = require('../../validation.cjs');
+const { ID_RE } = require('../../validation.ts');
 const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
 
 const MAX_TEACHING_FILE_BYTES = 300 * 1024 * 1024;

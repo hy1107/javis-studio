@@ -1,9 +1,8 @@
-'use strict';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { ID_RE } from '../../validation.ts';
+import type { ProjectRepository } from '../../../infrastructure/storage/project-repository.ts';
 
-const { Hono } = require('hono');
-const { z } = require('zod');
-
-const { ID_RE } = require('../../validation.cjs');
 const id = z.string().regex(ID_RE);
 const itemParams = z.object({
   pid: id,
@@ -13,18 +12,10 @@ const itemParams = z.object({
 // 舊專案與匯入檔可能包含額外欄位，完整保留原始物件。
 const documentBody = z.looseObject({});
 
-/**
- * @typedef {ReturnType<typeof import('../../../infrastructure/storage/project-repository.ts').createProjectRepository>} Repository
- * @typedef {{ Bindings: { body: unknown } }} ProjectEnv
- */
+export type ProjectEnv = { Bindings: { body: unknown } };
 
-/**
- * @param {Repository} projects
- * @param {() => object[]} homeList
- */
-function createProjectRoutes(projects, homeList) {
-  /** @type {Hono<ProjectEnv>} */
-  const app = new Hono();
+export function createProjectRoutes(projects: ProjectRepository, homeList: () => object[]) {
+  const app = new Hono<ProjectEnv>();
   app.notFound(c => c.json({ error: '找不到' }, 404));
   app.onError(error => { throw error; });
 
@@ -75,5 +66,3 @@ function createProjectRoutes(projects, homeList) {
 
   return app;
 }
-
-module.exports = { createProjectRoutes };

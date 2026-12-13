@@ -1,45 +1,43 @@
-'use strict';
-
-const fs = require('node:fs');
-const path = require('node:path');
-const { createHash } = require('node:crypto');
-const { writeJSON } = require('../../../infrastructure/storage/json-files.ts');
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { writeJSON } from '../../../infrastructure/storage/json-files.ts';
+import type { BackupSettings } from '../../../infrastructure/storage/settings.ts';
 
 const interval = 20 * 3600 * 1000;
 
-/** @param {unknown} value */
-function digest(value) {
+export function digest(value: unknown): string {
   return createHash('sha1').update(JSON.stringify(value)).digest('hex');
 }
 
-/** @param {unknown} error */
-function errorMessage(error) {
+function errorMessage(error: unknown): string {
   return String(error instanceof Error ? error.message : error).slice(0, 300);
 }
 
-/**
- * @typedef {import('../../../infrastructure/storage/settings.ts').BackupSettings} BackupSettings
- * @typedef {{pid: string, file: string, folder: string}} Snapshot
- * @param {{
- *   settings: () => BackupSettings,
- *   save: () => void,
- *   list: () => {id: string}[],
- *   backupProject: (pid: string, force: boolean) => Snapshot | {skipped: true} | null,
- *   backupTeaching: (settings: BackupSettings) => void,
- *   backupIdeas: (settings: BackupSettings) => void,
- *   purgeTrash: () => void
- * }} operations
- */
-function createBackupService(operations) {
-  /** @param {{only?: string, force?: boolean}} options */
-  function makeBackup(options = {}) {
+export interface Snapshot {
+  pid: string;
+  file: string;
+  folder: string;
+}
+
+export interface BackupServiceOperations {
+  settings: () => BackupSettings;
+  save: () => void;
+  list: () => { id: string }[];
+  backupProject: (pid: string, force: boolean) => Snapshot | { skipped: true } | null;
+  backupTeaching: (settings: BackupSettings) => void;
+  backupIdeas: (settings: BackupSettings) => void;
+  purgeTrash: () => void;
+}
+
+export function createBackupService(operations: BackupServiceOperations) {
+  function makeBackup(options: { only?: string; force?: boolean } = {}) {
     const settings = operations.settings();
     if (!settings.dir) throw new Error('還沒選備份資料夾');
     fs.mkdirSync(settings.dir, { recursive: true });
-    /** @type {Snapshot[]} */
-    const made = [];
+    const made: Snapshot[] = [];
     let skipped = 0;
-    let firstError;
+    let firstError: unknown;
     for (const project of operations.list()) {
       if (options.only && project.id !== options.only) continue;
       try {
@@ -63,7 +61,7 @@ function createBackupService(operations) {
     return { made, skipped };
   }
 
-  function backupIfDue() {
+  function backupIfDue(): void {
     const settings = operations.settings();
     operations.purgeTrash();
     if (!settings.enabled || !settings.dir) return;
@@ -80,12 +78,7 @@ function createBackupService(operations) {
   return { makeBackup, backupIfDue };
 }
 
-/**
- * @param {string} directory
- * @param {string} base
- * @param {object} data
- */
-function writeSnapshot(directory, base, data) {
+export function writeSnapshot(directory: string, base: string, data: object): string {
   let file = base + '.json';
   let index = 2;
   while (fs.existsSync(path.join(directory, file))) {
@@ -94,5 +87,3 @@ function writeSnapshot(directory, base, data) {
   writeJSON(path.join(directory, file), data);
   return file;
 }
-
-module.exports = { createBackupService, digest, writeSnapshot };

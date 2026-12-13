@@ -1,34 +1,35 @@
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ID_RE as DEFAULT_ID_RE } from '../../validation.ts';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { ID_RE: DEFAULT_ID_RE } = require('../../validation.cjs');
+export interface BackupSettingsLike {
+  dir?: string;
+  enabled?: boolean;
+  last?: number;
+  lastError?: string;
+}
 
-/**
- * @typedef {{
- *   bk: () => { dir?: string, enabled?: boolean, last?: number, lastError?: string },
- *   saveConf: () => void,
- *   updateBackup: (body: Record<string, unknown>) => { dir?: string, enabled?: boolean, last?: number, lastError?: string },
- *   backupStatus: () => Record<string, unknown>,
- *   makeBackup: (opts?: { only?: string, force?: boolean }) => unknown,
- *   projectHistory: (pid: string) => unknown,
- *   readBackupFile: (pid: string, file: string) => unknown,
- *   projectFolder: (root: string, pid: string, name: string, create: boolean) => string | null,
- *   projects: { getMeta: (pid: string) => Record<string, unknown> | null },
- *   suggestBackupDir: () => { dir: string, kind: string },
- *   readBody: (req: import('node:http').IncomingMessage) => Promise<unknown>,
- *   sendJSON: (res: import('node:http').ServerResponse, obj: unknown, code?: number) => void,
- *   err: (res: import('node:http').ServerResponse, code: number, msg: string) => void,
- *   chooseDirectory?: ((defaultPath: string) => Promise<{ canceled: boolean, filePaths: string[] }>) | null,
- *   openPath?: ((dir: string) => unknown) | null,
- *   ID_RE?: RegExp,
- * }} BackupRoutesDeps
- */
+export interface BackupRoutesDeps {
+  bk: () => BackupSettingsLike;
+  saveConf: () => void;
+  updateBackup: (body: Record<string, unknown>) => BackupSettingsLike;
+  backupStatus: () => Record<string, unknown>;
+  makeBackup: (opts?: { only?: string; force?: boolean }) => unknown;
+  projectHistory: (pid: string) => unknown;
+  readBackupFile: (pid: string, file: string) => unknown;
+  projectFolder: (root: string, pid: string, name: string, create: boolean) => string | null;
+  projects: { getMeta: (pid: string) => unknown };
+  suggestBackupDir: () => { dir: string; kind: string };
+  readBody: (req: IncomingMessage) => Promise<unknown>;
+  sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err: (res: ServerResponse, code: number, msg: string) => void;
+  chooseDirectory?: ((defaultPath: string) => Promise<{ canceled: boolean; filePaths: string[] }>) | null;
+  openPath?: ((dir: string) => unknown) | null;
+  ID_RE?: RegExp;
+}
 
-/**
- * @param {BackupRoutesDeps} deps
- */
-function createBackupRoutes(deps) {
+export function createBackupRoutes(deps: BackupRoutesDeps) {
   const {
     bk, saveConf, updateBackup, backupStatus, makeBackup,
     projectHistory, readBackupFile, projectFolder, projects,
@@ -37,14 +38,12 @@ function createBackupRoutes(deps) {
   } = deps;
   const idRe = deps.ID_RE || DEFAULT_ID_RE;
 
-  /**
-   * @param {import('node:http').IncomingMessage} req
-   * @param {import('node:http').ServerResponse} res
-   * @param {string[]} p
-   * @param {string | undefined} m
-   * @returns {Promise<boolean>}
-   */
-  return async function handleBackup(req, res, p, m) {
+  return async function handleBackup(
+    req: IncomingMessage,
+    res: ServerResponse,
+    p: string[],
+    m: string | undefined,
+  ): Promise<boolean> {
     if (p[1] !== 'backup') return false;
     if (m === 'GET' && p.length === 2) {
       sendJSON(res, backupStatus());
@@ -58,12 +57,11 @@ function createBackupRoutes(deps) {
       return true;
     }
     if (m === 'POST' && p[2] === 'set') {
-      /** @type {unknown} */
-      let body;
+      let body: unknown;
       try { body = await readBody(req); } catch (e) { err(res, 400, e instanceof Error ? e.message : String(e)); return true; }
       if (!body || typeof body !== 'object' || Array.isArray(body)) { err(res, 400, '格式錯誤'); return true; }
-      const payload = /** @type {Record<string, unknown>} */ (body);
-      let b;
+      const payload = body as Record<string, unknown>;
+      let b: BackupSettingsLike;
       try { b = updateBackup(payload); } catch (e) { err(res, 400, e instanceof Error ? e.message : String(e)); return true; }
       if (b.enabled && b.dir && (!b.last || payload.dir !== undefined)) {
         try { makeBackup(); } catch (e) { b.lastError = String(e instanceof Error ? e.message : e); saveConf(); }
@@ -72,11 +70,10 @@ function createBackupRoutes(deps) {
       return true;
     }
     if (m === 'POST' && p[2] === 'now') {
-      /** @type {Record<string, unknown>} */
-      let body = {};
+      let body: Record<string, unknown> = {};
       try {
         const parsed = await readBody(req);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = /** @type {Record<string, unknown>} */ (parsed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
       } catch { /* 沒有內容 */ }
       const pid = typeof body.pid === 'string' ? body.pid : '';
       const only = pid && idRe.test(pid) ? pid : '';
@@ -102,18 +99,17 @@ function createBackupRoutes(deps) {
       return true;
     }
     if (m === 'POST' && p[2] === 'reveal') {
-      /** @type {Record<string, unknown>} */
-      let body = {};
+      let body: Record<string, unknown> = {};
       try {
         const parsed = await readBody(req);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = /** @type {Record<string, unknown>} */ (parsed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
       } catch { /* 沒有內容 */ }
       const b = bk();
       if (openPath && b.dir) {
         let d = b.dir;
         const pid = typeof body.pid === 'string' ? body.pid : '';
         if (pid && idRe.test(pid)) {
-          const meta = projects.getMeta(pid);
+          const meta = projects.getMeta(pid) as Record<string, unknown> | null;
           const f = projectFolder(b.dir, pid, meta ? String(meta.name || '') : '', false);
           if (f) d = path.join(b.dir, f);
         }
@@ -126,5 +122,3 @@ function createBackupRoutes(deps) {
     return false;
   };
 }
-
-module.exports = { createBackupRoutes };

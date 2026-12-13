@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE } = require('../../validation.cjs');
+const { ID_RE } = require('../../validation.ts');
 
 const BOOKS = 'books';
 

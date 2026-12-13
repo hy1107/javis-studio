@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createSettings } = require('../src/infrastructure/storage/settings.ts');
-const { createBackupService, writeSnapshot } = require('../src/server/modules/backup/service.cjs');
+const { createBackupService, writeSnapshot } = require('../src/server/modules/backup/service.ts');
 
 function setup(t) {
   const root = fs.mkdtempSync(join(tmpdir(), 'javis-backup-'));

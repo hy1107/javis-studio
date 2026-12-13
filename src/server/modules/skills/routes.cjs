@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { writeJSON, listDir } = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE: DEFAULT_ID_RE } = require('../../validation.cjs');
+const { ID_RE: DEFAULT_ID_RE } = require('../../validation.ts');
 
 /**
  * @typedef {{

@@ -1,67 +1,53 @@
-'use strict';
-
-const fs = require('node:fs');
-const path = require('node:path');
-const {
-  readJSON: defaultReadJSON,
-  writeJSON: defaultWriteJSON,
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  readJSON as defaultReadJSON,
+  writeJSON as defaultWriteJSON,
   listDir,
-} = require('../../../infrastructure/storage/json-files.ts');
-const { ID_RE } = require('../../validation.cjs');
+} from '../../../infrastructure/storage/json-files.ts';
+import { ID_RE } from '../../validation.ts';
 
-const DEFAULT_TRASH_DAYS = 30;
+export const DEFAULT_TRASH_DAYS = 30;
 const DAY_MS = 864e5;
 
-/**
- * @param {unknown} error
- * @returns {string}
- */
-function errorMessage(error) {
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecord(value) {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * @typedef {import('node:http').IncomingMessage} IncomingMessage
- * @typedef {import('node:http').ServerResponse} ServerResponse
- * @typedef {{
- *   id: string,
- *   pid: string,
- *   name: string,
- *   deletedAt: number,
- *   [key: string]: unknown
- * }} TrashEntry
- * @typedef {TrashEntry & { expiresAt: number }} TrashEntryWithExpiry
- * @typedef {{
- *   trashDir: string,
- *   projectsDir: string,
- *   projects: { exists: (pid: string) => boolean },
- *   countData: (data: {
- *     meta: Record<string, unknown>,
- *     tabs: Record<string, object>,
- *     refs: Record<string, object>
- *   }) => Record<string, unknown>,
- *   importProject?: (pid: string) => void,
- *   trashDays?: number,
- *   now?: () => number,
- *   readJSON?: (file: string) => unknown,
- *   writeJSON?: (file: string, value: unknown) => void,
- *   sendJSON?: (res: ServerResponse, obj: unknown, code?: number) => void,
- *   err?: (res: ServerResponse, code: number, msg: string) => void
- * }} TrashServiceDeps
- */
+export interface TrashEntry {
+  id: string;
+  pid: string;
+  name: string;
+  deletedAt: number;
+  [key: string]: unknown;
+}
 
-/**
- * @param {TrashServiceDeps} deps
- */
-function createTrashService(deps) {
+export type TrashEntryWithExpiry = TrashEntry & { expiresAt: number };
+
+export interface TrashServiceDeps {
+  trashDir: string;
+  projectsDir: string;
+  projects: { exists: (pid: string) => boolean };
+  countData: (data: {
+    meta: Record<string, unknown>;
+    tabs: Record<string, object>;
+    refs: Record<string, object>;
+  }) => Record<string, unknown>;
+  importProject?: (pid: string) => void;
+  trashDays?: number;
+  now?: () => number;
+  readJSON?: (file: string) => unknown;
+  writeJSON?: (file: string, value: unknown) => void;
+  sendJSON?: (res: ServerResponse, obj: unknown, code?: number) => void;
+  err?: (res: ServerResponse, code: number, msg: string) => void;
+}
+
+export function createTrashService(deps: TrashServiceDeps) {
   const {
     trashDir,
     projectsDir,
@@ -76,13 +62,9 @@ function createTrashService(deps) {
     err,
   } = deps;
 
-  /**
-   * @returns {TrashEntry[]}
-   */
-  function trashList() {
+  function trashList(): TrashEntry[] {
     if (!fs.existsSync(trashDir)) return [];
-    /** @type {TrashEntry[]} */
-    const entries = [];
+    const entries: TrashEntry[] = [];
     for (const name of fs.readdirSync(trashDir)) {
       const match = name.match(/^(.+)-(\d{10,})$/);
       if (!match) continue;
@@ -104,14 +86,11 @@ function createTrashService(deps) {
     return entries.sort((a, b) => b.deletedAt - a.deletedAt);
   }
 
-  /**
-   * @returns {TrashEntryWithExpiry[]}
-   */
-  function listWithExpiry() {
+  function listWithExpiry(): TrashEntryWithExpiry[] {
     return trashList().map(t => ({ ...t, expiresAt: t.deletedAt + trashDays * DAY_MS }));
   }
 
-  function purgeTrash() {
+  function purgeTrash(): void {
     const cutoff = trashDays * DAY_MS;
     try {
       for (const name of fs.readdirSync(trashDir)) {
@@ -120,25 +99,21 @@ function createTrashService(deps) {
           fs.rmSync(path.join(trashDir, name), { recursive: true, force: true });
         }
       }
-    } catch (_) {
+    } catch {
       /* 沒有 */
     }
     for (const item of trashList()) {
       if (now() - item.deletedAt > cutoff) {
         try {
           fs.rmSync(path.join(trashDir, item.id), { recursive: true, force: true });
-        } catch (_) {
+        } catch {
           /* 略過 */
         }
       }
     }
   }
 
-  /**
-   * @param {string} id
-   * @returns {string}
-   */
-  function restoreTrash(id) {
+  function restoreTrash(id: string): string {
     const entry = trashList().find(x => x.id === id);
     if (!entry) throw new Error('找不到這個專案');
     let pid = entry.pid;
@@ -161,13 +136,7 @@ function createTrashService(deps) {
     return pid;
   }
 
-  /**
-   * @param {IncomingMessage} _req
-   * @param {ServerResponse} res
-   * @param {string[]} p
-   * @param {string | undefined} m
-   */
-  function handleTrash(_req, res, p, m) {
+  function handleTrash(_req: IncomingMessage, res: ServerResponse, p: string[], m: string | undefined) {
     if (!sendJSON || !err) {
       throw new Error('handleTrash requires sendJSON and err dependencies');
     }
@@ -186,5 +155,3 @@ function createTrashService(deps) {
 
   return { trashList, listWithExpiry, purgeTrash, restoreTrash, handleTrash };
 }
-
-module.exports = { DEFAULT_TRASH_DAYS, createTrashService };

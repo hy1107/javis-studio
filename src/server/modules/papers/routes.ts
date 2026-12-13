@@ -1,10 +1,8 @@
-'use strict';
-
-const { Hono } = require('hono');
-const { z } = require('zod');
-const { join } = require('node:path');
-const fs = require('node:fs');
-const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { join } from 'node:path';
+import fs from 'node:fs';
+import { readJSON, writeJSON } from '../../../infrastructure/storage/json-files.ts';
 
 const bodySchema = z.looseObject({});
 const stateSchema = z.looseObject({
@@ -12,23 +10,32 @@ const stateSchema = z.looseObject({
   lastPage: z.number().int().positive().optional().catch(undefined),
 });
 
-/**
- * @typedef {{ Bindings: {pid: string, body: unknown}, Variables: {document: Record<string, unknown>} }} PaperEnv
- * @typedef {{status?: string, lastPage?: number, refTitle?: string, openedAt?: number}} ReadingState
- * @param {{
- *   paperDir: (pid:string, rid:string) => string,
- *   listPapers: (pid:string) => object,
- *   paperSummary: (pid:string, rid:string) => object | null,
- *   pagesDone: (pid:string, rid:string) => number[],
- *   readPaper: (pid:string, rid:string) => ReadingState | null,
- *   writePaper: (pid:string, rid:string, value:ReadingState) => void,
- *   remove: (pid:string, rid:string) => void,
- *   translate: (pid:string, rid:string, options:Record<string, unknown>) => void
- * }} papers
- */
-function createPaperRoutes(papers) {
-  /** @type {Hono<PaperEnv>} */
-  const app = new Hono();
+export type PaperEnv = {
+  Bindings: { pid: string; body: unknown };
+  Variables: { document: Record<string, unknown> };
+};
+
+export interface ReadingState {
+  status?: string;
+  lastPage?: number;
+  refTitle?: string;
+  openedAt?: number;
+  [key: string]: unknown;
+}
+
+export interface PaperRoutesDeps {
+  paperDir: (pid: string, rid: string) => string;
+  listPapers: (pid: string) => object;
+  paperSummary: (pid: string, rid: string) => object | null;
+  pagesDone: (pid: string, rid: string) => number[];
+  readPaper: (pid: string, rid: string) => ReadingState | null;
+  writePaper: (pid: string, rid: string, value: ReadingState) => void;
+  remove: (pid: string, rid: string) => void;
+  translate: (pid: string, rid: string, options: Record<string, unknown>) => void;
+}
+
+export function createPaperRoutes(papers: PaperRoutesDeps) {
+  const app = new Hono<PaperEnv>();
   app.notFound(c => c.json({ error: '找不到' }, 404));
   app.onError(error => { throw error; });
   app.use('*', async (c, next) => {
@@ -47,14 +54,16 @@ function createPaperRoutes(papers) {
     const summary = papers.paperSummary(pid, rid);
     if (!summary) return c.json(null);
     const dir = papers.paperDir(pid, rid);
-    /** @type {Record<number, unknown>} */
-    const pageData = {};
+    const pageData: Record<number, unknown> = {};
     for (const n of papers.pagesDone(pid, rid)) {
       const page = readJSON(join(dir, 'pages', n + '.json'));
-      if (page && typeof page === 'object' && 'blocks' in page) pageData[n] = page.blocks;
+      if (page && typeof page === 'object' && 'blocks' in page) {
+        pageData[n] = (page as { blocks: unknown }).blocks;
+      }
     }
     return c.json({
-      ...summary, pageData,
+      ...summary,
+      pageData,
       extract: readJSON(join(dir, 'extract.json')),
       notes: readJSON(join(dir, 'notes.json')) || { highlights: [] },
       chat: readJSON(join(dir, 'chat.json')) || { msgs: [] },
@@ -120,5 +129,3 @@ function createPaperRoutes(papers) {
   });
   return app;
 }
-
-module.exports = { createPaperRoutes };

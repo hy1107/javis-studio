@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate: nextTurn } = require('node:timers/promises');
-const { createTranslationQueue } = require('../src/server/jobs/translation-queue.cjs');
+const { createTranslationQueue } = require('../src/server/jobs/translation-queue.ts');
 
 function page(n) {
   return { pid: 'project', rid: 'paper', n };

@@ -55,8 +55,8 @@ const PROJ = path.join(DATA, 'projects');
 const CONF_DIR = process.env.PJ_CONF || (app ? app.getPath('userData') : __dirname);
 const { createSettings } = require('./src/infrastructure/storage/settings.ts');
 const { config: conf, save: saveConf, updateBackup } = createSettings(CONF_DIR);
-const { ID_RE } = require('./src/server/validation.cjs');
-const { createProjectRoutes } = require('./src/server/modules/projects/routes.cjs');
+const { ID_RE } = require('./src/server/validation.ts');
+const { createProjectRoutes } = require('./src/server/modules/projects/routes.ts');
 const MAX_BODY = 8 * 1024 * 1024;
 
 const { claude, MODES, MODELS, loginShellPath, claudeStatus } = require('./src/infrastructure/ai/claude-cli.ts');
@@ -83,7 +83,7 @@ const projectRoutes = createProjectRoutes(projects, homeList);
 //   專案名稱/
 //     .paper-javis-project      ← 記錄這個資料夾屬於哪個專案
 //     專案名稱 2026-12-08 1810.json
-const { createBackupService, digest, writeSnapshot } = require('./src/server/modules/backup/service.cjs');
+const { createBackupService, digest, writeSnapshot } = require('./src/server/modules/backup/service.ts');
 const BK_FILE_RE = /^.+ \d{4}-\d{2}-\d{2} \d{4}(-\d+)?\.json$/;
 const BK_OLD_RE = /^Paper Javis 備份 \d{4}-\d{2}-\d{2} \d{4}(-\d+)?\.json$/; // 舊版的全部專案備份
 const MARK = '.paper-javis-project';
@@ -279,7 +279,7 @@ function homeList() {
 }
 
 // ---------------- 最近刪除 ----------------
-const { createTrashService } = require('./src/server/modules/trash/service.cjs');
+const { createTrashService } = require('./src/server/modules/trash/service.ts');
 const TRASH = path.join(DATA, 'trash');
 const { trashList, purgeTrash, restoreTrash, handleTrash } = createTrashService({
   trashDir: TRASH,
@@ -444,7 +444,7 @@ async function fromUrl(u, depth = 0) {
 }
 
 // 翻譯工作佇列：一次最多同時翻 2 頁
-const { createTranslationQueue } = require('./src/server/jobs/translation-queue.cjs');
+const { createTranslationQueue } = require('./src/server/jobs/translation-queue.ts');
 const translations = createTranslationQueue(translatePage, finishCheck);
 const cancelPaper = translations.cancel;
 
@@ -805,7 +805,7 @@ function copyPaperTo(pid, rid, to) {
     throw error;
   }
 }
-const { createPaperRoutes } = require('./src/server/modules/papers/routes.cjs');
+const { createPaperRoutes } = require('./src/server/modules/papers/routes.ts');
 const paperRoutes = createPaperRoutes({
   paperDir, listPapers, paperSummary, pagesDone, readPaper, writePaper,
   remove(pid, rid) {
@@ -922,7 +922,7 @@ const { createManuscriptHandler } = require('./src/server/modules/manuscripts/ro
 const { createTeachingHandler } = require('./src/server/modules/teaching/routes.cjs');
 const { createSkillsHandler } = require('./src/server/modules/skills/routes.cjs');
 const { createNlmHandler } = require('./src/server/modules/nlm/routes.cjs');
-const { createBackupRoutes } = require('./src/server/modules/backup/routes.cjs');
+const { createBackupRoutes } = require('./src/server/modules/backup/routes.ts');
 
 const handleManuscripts = createManuscriptHandler({
   projDir: PROJ,
