@@ -43,3 +43,5 @@ export { createSubmitRenderer } from '../submit/SubmitView';
 export { createWeekStripRenderer } from '../teaching/WeekStripView';
 export { createPaperShelfRenderer } from '../papers/PaperShelfView';
 export { createTeachingRenderer } from '../teaching/TeachingView';
+export { mountCanvasNodes } from './CanvasNodesView';
+export { mountInspector } from './InspectorView';
