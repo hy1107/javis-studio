@@ -1,14 +1,8 @@
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-
-/**
- * @param {string} file
- * @returns {unknown}
- */
-function readJSON(file) {
+export function readJSON(file: string): unknown {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -16,11 +10,7 @@ function readJSON(file) {
   }
 }
 
-/**
- * @param {string} file
- * @param {unknown} value
- */
-function writeJSON(file, value) {
+export function writeJSON(file: string, value: unknown): void {
   const directory = path.dirname(file);
   fs.mkdirSync(directory, { recursive: true });
   const temporary = path.join(directory, `.tmp-${randomUUID()}.json`);
@@ -33,10 +23,8 @@ function writeJSON(file, value) {
   }
 }
 
-/** @param {string} directory */
-function listDir(directory) {
-  /** @type {Record<string, object>} */
-  const entries = {};
+export function listDir(directory: string): Record<string, object> {
+  const entries: Record<string, object> = {};
   if (!fs.existsSync(directory)) return entries;
 
   for (const name of fs.readdirSync(directory).sort()) {
@@ -48,5 +36,3 @@ function listDir(directory) {
   }
   return entries;
 }
-
-module.exports = { readJSON, writeJSON, listDir };

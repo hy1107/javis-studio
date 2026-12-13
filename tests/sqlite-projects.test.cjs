@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { DatabaseSync } = require('node:sqlite');
-const { openProjects } = require('../src/infrastructure/database/sqlite-projects.cjs');
-const { openAndSync, SCHEMA_VERSION } = require('../src/infrastructure/database/project-migration.cjs');
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.cjs');
+const { openProjects } = require('../src/infrastructure/database/sqlite-projects.ts');
+const { openAndSync, SCHEMA_VERSION } = require('../src/infrastructure/database/project-migration.ts');
+const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
 
 function setup(t) {
   const data = fs.mkdtempSync(join(tmpdir(), 'javis-index-'));

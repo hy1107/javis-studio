@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { readJSON } = require('../../../infrastructure/storage/json-files.cjs');
+const { readJSON } = require('../../../infrastructure/storage/json-files.ts');
 const { ID_RE: DEFAULT_ID_RE } = require('../../validation.cjs');
 
 /** @typedef {{ s: string, t: string }} Block */

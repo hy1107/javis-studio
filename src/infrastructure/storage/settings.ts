@@ -1,9 +1,7 @@
-'use strict';
-
-const fs = require('node:fs');
-const { join, isAbsolute } = require('node:path');
-const { z } = require('zod');
-const { readJSON, writeJSON } = require('./json-files.cjs');
+import fs from 'node:fs';
+import { join, isAbsolute } from 'node:path';
+import { z } from 'zod';
+import { readJSON, writeJSON } from './json-files.ts';
 
 const record = z.looseObject({
   folder: z.string().catch(''),
@@ -25,21 +23,20 @@ const settingsSchema = z.looseObject({
   nlmDir: z.string().optional().catch(undefined),
 });
 
-/** @typedef {z.infer<typeof backupSchema>} BackupSettings */
+export type BackupSettings = z.infer<typeof backupSchema>;
+export type SettingsConfig = z.infer<typeof settingsSchema>;
 
-/** @param {string} directory */
-function createSettings(directory) {
+export function createSettings(directory: string) {
   const file = join(directory, 'config.json');
   const parsed = settingsSchema.safeParse(readJSON(file));
   const config = parsed.success ? parsed.data : settingsSchema.parse({});
   delete config.dataDir;
 
-  function save() {
+  function save(): void {
     writeJSON(file, config);
   }
 
-  /** @param {Record<string, unknown>} changes */
-  function updateBackup(changes) {
+  function updateBackup(changes: Record<string, unknown>): BackupSettings {
     const next = { ...config.backup };
     if (changes.dir !== undefined) {
       const dir = String(changes.dir || '');
@@ -68,5 +65,3 @@ function createSettings(directory) {
 
   return { config, save, updateBackup };
 }
-
-module.exports = { createSettings };

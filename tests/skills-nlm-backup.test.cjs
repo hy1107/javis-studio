@@ -8,8 +8,8 @@ const { join } = require('node:path');
 const { createSkillsHandler } = require('../src/server/modules/skills/routes.cjs');
 const { createNlmHandler, docxBuild, blocksText } = require('../src/server/modules/nlm/routes.cjs');
 const { createBackupRoutes } = require('../src/server/modules/backup/routes.cjs');
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.cjs');
-const { writeJSON } = require('../src/infrastructure/storage/json-files.cjs');
+const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
+const { writeJSON } = require('../src/infrastructure/storage/json-files.ts');
 
 function makeRes() {
   let code = 0;

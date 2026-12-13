@@ -4,7 +4,7 @@ const { Hono } = require('hono');
 const { z } = require('zod');
 const { join } = require('node:path');
 const fs = require('node:fs');
-const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.cjs');
+const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
 
 const bodySchema = z.looseObject({});
 const stateSchema = z.looseObject({

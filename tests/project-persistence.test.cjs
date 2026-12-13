@@ -144,7 +144,7 @@ test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () 
 test('翻譯失敗三次後停止，自訂重試成功後不重翻已完成頁面', async t => {
   const { PDFDocument } = require('pdf-lib');
   const { setImmediate: nextTurn } = require('node:timers/promises');
-  const claude = require('../src/infrastructure/ai/claude-cli.cjs');
+  const { claude } = require('../src/infrastructure/ai/claude-cli.ts');
   let attempts = 0;
   t.mock.method(claude, 'runClaude', async (prompt, mode, model, emit) => {
     attempts++;

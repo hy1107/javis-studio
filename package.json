@@ -12,7 +12,7 @@
     "build:renderer": "vite build",
     "pretest": "npm run build:renderer",
     "test": "node --experimental-vm-modules --test \"tests/*.test.*\"",
-    "verify:migration": "node src/infrastructure/database/project-migration.cjs",
+    "verify:migration": "node src/infrastructure/database/project-migration.ts",
     "typecheck": "tsc --noEmit",
     "start": "npm run build && npm run preview",
     "dev": "npm run build:renderer && electron-vite dev --ignoreConfigWarning",

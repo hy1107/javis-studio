@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
 
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.cjs');
-const { readJSON, writeJSON } = require('../src/infrastructure/storage/json-files.cjs');
+const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
+const { readJSON, writeJSON } = require('../src/infrastructure/storage/json-files.ts');
 const { DEFAULT_TRASH_DAYS, createTrashService } = require('../src/server/modules/trash/service.cjs');
 const { BOOKS, createBooksHandler } = require('../src/server/modules/books/routes.cjs');
 

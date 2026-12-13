@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { readJSON, writeJSON, listDir } = require('../../../infrastructure/storage/json-files.cjs');
+const { readJSON, writeJSON, listDir } = require('../../../infrastructure/storage/json-files.ts');
 const { ID_RE: DEFAULT_ID_RE } = require('../../validation.cjs');
 
 const MAX_MS_FILE_BYTES = 200 * 1024 * 1024;

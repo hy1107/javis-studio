@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { writeJSON } = require('../../../infrastructure/storage/json-files.cjs');
+const { writeJSON } = require('../../../infrastructure/storage/json-files.ts');
 
 const interval = 20 * 3600 * 1000;
 
@@ -18,7 +18,7 @@ function errorMessage(error) {
 }
 
 /**
- * @typedef {import('../../../infrastructure/storage/settings.cjs').BackupSettings} BackupSettings
+ * @typedef {import('../../../infrastructure/storage/settings.ts').BackupSettings} BackupSettings
  * @typedef {{pid: string, file: string, folder: string}} Snapshot
  * @param {{
  *   settings: () => BackupSettings,

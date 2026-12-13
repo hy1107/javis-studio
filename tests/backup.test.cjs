@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
-const { createSettings } = require('../src/infrastructure/storage/settings.cjs');
+const { createSettings } = require('../src/infrastructure/storage/settings.ts');
 const { createBackupService, writeSnapshot } = require('../src/server/modules/backup/service.cjs');
 
 function setup(t) {

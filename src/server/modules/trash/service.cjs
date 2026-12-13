@@ -6,7 +6,7 @@ const {
   readJSON: defaultReadJSON,
   writeJSON: defaultWriteJSON,
   listDir,
-} = require('../../../infrastructure/storage/json-files.cjs');
+} = require('../../../infrastructure/storage/json-files.ts');
 const { ID_RE } = require('../../validation.cjs');
 
 const DEFAULT_TRASH_DAYS = 30;

@@ -14,7 +14,7 @@ const itemParams = z.object({
 const documentBody = z.looseObject({});
 
 /**
- * @typedef {ReturnType<typeof import('../../../infrastructure/storage/project-repository.cjs').createProjectRepository>} Repository
+ * @typedef {ReturnType<typeof import('../../../infrastructure/storage/project-repository.ts').createProjectRepository>} Repository
  * @typedef {{ Bindings: { body: unknown } }} ProjectEnv
  */
 

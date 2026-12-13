@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { PDFDocument } = require('pdf-lib');
-const { inspectPdf, extractPage } = require('../src/infrastructure/pdf/documents.cjs');
+const { inspectPdf, extractPage } = require('../src/infrastructure/pdf/documents.ts');
 
 async function createPdf(width) {
   const doc = await PDFDocument.create();

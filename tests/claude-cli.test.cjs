@@ -11,7 +11,7 @@ let nextCall = 0;
 const spawn = mock.method(childProcess, 'spawn', () => {
   throw new Error('未預期的 CLI 呼叫');
 });
-const { runClaude } = require('../src/infrastructure/ai/claude-cli.cjs');
+const { runClaude } = require('../src/infrastructure/ai/claude-cli.ts');
 after(() => mock.restoreAll());
 
 function simulate(reply) {

@@ -1,12 +1,11 @@
-'use strict';
+import { isDeepStrictEqual } from 'node:util';
+import fs from 'node:fs';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { SQLOutputValue } from 'node:sqlite';
+import { createProjectRepository } from '../storage/project-repository.ts';
 
-const { isDeepStrictEqual } = require('node:util');
-const fs = require('node:fs');
-const { join } = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
-const { createProjectRepository } = require('../storage/project-repository.cjs');
-
-const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 2;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS projects (
@@ -38,11 +37,7 @@ const schema = `
   ) STRICT;
 `;
 
-/**
- * @param {string} directory
- * @param {Record<string, object>} items
- */
-function verifySourceFiles(directory, items) {
+function verifySourceFiles(directory: string, items: Record<string, object>): void {
   if (!fs.existsSync(directory)) return;
   for (const name of fs.readdirSync(directory)) {
     if (name.startsWith('.') || !name.endsWith('.json')) continue;
@@ -52,11 +47,7 @@ function verifySourceFiles(directory, items) {
   }
 }
 
-/**
- * @param {string} filePath
- * @returns {number | null}
- */
-function fileMtime(filePath) {
+function fileMtime(filePath: string): number | null {
   try {
     return fs.statSync(filePath).mtimeMs;
   } catch {
@@ -64,20 +55,12 @@ function fileMtime(filePath) {
   }
 }
 
-/**
- * @param {import('node:sqlite').SQLOutputValue} value
- * @returns {unknown}
- */
-function parseDocument(value) {
+function parseDocument(value: SQLOutputValue): unknown {
   if (typeof value !== 'string') throw new Error('SQLite 文件格式錯誤');
   return JSON.parse(value);
 }
 
-/**
- * @param {DatabaseSync} db
- * @returns {number}
- */
-function readSchemaVersion(db) {
+function readSchemaVersion(db: DatabaseSync): number {
   const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
   if (version < 0 || version > SCHEMA_VERSION) {
     throw new Error('資料庫版本較新，無法遷移');
@@ -87,9 +70,8 @@ function readSchemaVersion(db) {
 
 /**
  * 演練只在記憶體內執行，直接讀取專案目錄，不啟動 Electron 或背景任務。
- * @param {string} root
  */
-function verifyProjectMigration(root) {
+export function verifyProjectMigration(root: string) {
   const db = new DatabaseSync(':memory:');
   try {
     return initialImport(root, db);
@@ -100,10 +82,8 @@ function verifyProjectMigration(root) {
 
 /**
  * 首次匯入：從 JSON 目錄完整建立 SQLite 資料庫並逐項核對。
- * @param {string} root
- * @param {DatabaseSync} db
  */
-function initialImport(root, db) {
+export function initialImport(root: string, db: DatabaseSync) {
   const projects = createProjectRepository(root);
   const counts = { projects: 0, tabs: 0, refs: 0 };
   db.exec('PRAGMA foreign_keys = ON; BEGIN IMMEDIATE');
@@ -117,7 +97,7 @@ function initialImport(root, db) {
     const setMirror = db.prepare(
       'INSERT INTO mirror_state (project_id, collection, id, mtime_ms) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, collection, id) DO UPDATE SET mtime_ms=excluded.mtime_ms'
     );
-    const collections = /** @type {const} */ (['tabs', 'refs']);
+    const collections = ['tabs', 'refs'] as const;
     const operations = collections.map(name => ({
       name,
       insert: db.prepare(
@@ -177,13 +157,10 @@ function initialImport(root, db) {
 /**
  * 日常啟動：SQLite 為主，不因遺失 JSON 檔案或子目錄而靜默刪除資料。
  * 僅匯入新增或較新的離線 JSON 修改；若遇到較舊的副本衝突或損壞 JSON，保留 SQLite 並回報警告。
- * @param {string} root
- * @param {DatabaseSync} db
  */
-function reconcileStartup(root, db) {
+export function reconcileStartup(root: string, db: DatabaseSync) {
   const projects = createProjectRepository(root);
-  /** @type {string[]} */
-  const warnings = [];
+  const warnings: string[] = [];
   const summary = { imported: 0, updated: 0, conflicts: 0, warnings };
 
   db.exec('PRAGMA foreign_keys = ON; BEGIN IMMEDIATE');
@@ -216,7 +193,7 @@ function reconcileStartup(root, db) {
     const setMirror = db.prepare(
       'INSERT INTO mirror_state (project_id, collection, id, mtime_ms) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, collection, id) DO UPDATE SET mtime_ms=excluded.mtime_ms'
     );
-    const collections = /** @type {const} */ (['tabs', 'refs']);
+    const collections = ['tabs', 'refs'] as const;
     const operations = collections.map(name => ({
       name,
       select: db.prepare('SELECT data FROM ' + name + ' WHERE project_id = ? AND id = ?'),
@@ -314,11 +291,8 @@ function reconcileStartup(root, db) {
 
 /**
  * 匯入單一專案目錄（例如從垃圾桶還原專案後寫入 SQLite）。
- * @param {string} root
- * @param {DatabaseSync} db
- * @param {string} pid
  */
-function importProjectFromDisk(root, db, pid) {
+export function importProjectFromDisk(root: string, db: DatabaseSync, pid: string): void {
   const projects = createProjectRepository(root);
   const project = projects.load(pid);
   if (!project) throw new Error('無法讀取專案：' + pid);
@@ -331,11 +305,11 @@ function importProjectFromDisk(root, db, pid) {
     );
     db.prepare(
       'INSERT INTO projects (id, meta) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET meta=excluded.meta'
-    ).run(pid, JSON.stringify({ ...project.meta, id: pid }));
+    ).run(pid, JSON.stringify({ ...(project.meta as Record<string, unknown>), id: pid }));
     const metaMtime = fileMtime(join(root, pid, 'meta.json'));
     if (metaMtime !== null) setMirror.run(pid, 'meta', pid, metaMtime);
 
-    const collections = /** @type {const} */ (['tabs', 'refs']);
+    const collections = ['tabs', 'refs'] as const;
     for (const name of collections) {
       const dir = join(root, pid, name);
       const items = project[name];
@@ -358,20 +332,25 @@ function importProjectFromDisk(root, db, pid) {
 
 /**
  * 依資料庫狀態決定執行首次匯入或日常啟動同步。
- * @param {string} root
- * @param {DatabaseSync} db
  */
-function openAndSync(root, db) {
+export function openAndSync(root: string, db: DatabaseSync) {
   const version = readSchemaVersion(db);
   if (version === 0) {
     const counts = initialImport(root, db);
-    return { kind: /** @type {const} */ ('initial'), counts, warnings: /** @type {string[]} */ ([]) };
+    return { kind: 'initial' as const, counts, warnings: [] as string[] };
   }
   const summary = reconcileStartup(root, db);
-  return { kind: /** @type {const} */ ('startup'), summary, warnings: summary.warnings };
+  return { kind: 'startup' as const, summary, warnings: summary.warnings };
 }
 
-if (require.main === module) {
+export const refreshIndex = openAndSync;
+
+const isDirectCli =
+  !process.versions.electron &&
+  typeof process.argv[1] === 'string' &&
+  resolve(process.argv[1]).endsWith(join('src', 'infrastructure', 'database', 'project-migration.ts'));
+
+if (isDirectCli) {
   try {
     const root = process.argv[2];
     if (!root) throw new Error('請指定 projects 目錄');
@@ -381,13 +360,3 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-
-module.exports = {
-  SCHEMA_VERSION,
-  verifyProjectMigration,
-  initialImport,
-  reconcileStartup,
-  importProjectFromDisk,
-  openAndSync,
-  refreshIndex: openAndSync,
-};

@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.cjs');
+const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
 const { ID_RE } = require('../../validation.cjs');
 
 const BOOKS = 'books';
@@ -26,7 +26,7 @@ function isRecord(value) {
 /**
  * @typedef {import('node:http').IncomingMessage} IncomingMessage
  * @typedef {import('node:http').ServerResponse} ServerResponse
- * @typedef {ReturnType<typeof import('../../../infrastructure/storage/project-repository.cjs').createProjectRepository>} ProjectRepository
+ * @typedef {ReturnType<typeof import('../../../infrastructure/storage/project-repository.ts').createProjectRepository>} ProjectRepository
  * @typedef {{
  *   hasPdf?: boolean,
  *   meta?: { title?: string },

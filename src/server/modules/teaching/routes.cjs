@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { ID_RE } = require('../../validation.cjs');
-const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.cjs');
+const { readJSON, writeJSON } = require('../../../infrastructure/storage/json-files.ts');
 
 const MAX_TEACHING_FILE_BYTES = 300 * 1024 * 1024;
 const DEFAULT_LINKINFO_TIMEOUT_MS = 7000;

@@ -53,25 +53,24 @@ const DATA = process.env.PJ_DATA || (app ? path.join(app.getPath('userData'), 'd
 const PROJ = path.join(DATA, 'projects');
 // 這台電腦的設定（備份位置等），不放在資料夾裡
 const CONF_DIR = process.env.PJ_CONF || (app ? app.getPath('userData') : __dirname);
-const { createSettings } = require('./src/infrastructure/storage/settings.cjs');
+const { createSettings } = require('./src/infrastructure/storage/settings.ts');
 const { config: conf, save: saveConf, updateBackup } = createSettings(CONF_DIR);
 const { ID_RE } = require('./src/server/validation.cjs');
 const { createProjectRoutes } = require('./src/server/modules/projects/routes.cjs');
 const MAX_BODY = 8 * 1024 * 1024;
 
-const claude = require('./src/infrastructure/ai/claude-cli.cjs');
-const { MODES, MODELS, loginShellPath, claudeStatus } = claude;
+const { claude, MODES, MODELS, loginShellPath, claudeStatus } = require('./src/infrastructure/ai/claude-cli.ts');
 
 // ---------------- 檔案存放 ----------------
-const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.cjs');
+const { readJSON, writeJSON, listDir } = require('./src/infrastructure/storage/json-files.ts');
 
-const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.cjs');
+const { createProjectRepository } = require('./src/infrastructure/storage/project-repository.ts');
 const projects = createProjectRepository(PROJ);
 let storage;
 function initializeStorage() {
   if (!storage) {
     fs.mkdirSync(PROJ, { recursive: true });
-    storage = require('./src/infrastructure/database/sqlite-projects.cjs').openProjects(PROJ);
+    storage = require('./src/infrastructure/database/sqlite-projects.ts').openProjects(PROJ);
     Object.assign(projects, storage.repository);
     app?.once('will-quit', storage.close);
   }
@@ -300,7 +299,7 @@ const { trashList, purgeTrash, restoreTrash, handleTrash } = createTrashService(
 //   pages/<n>.json   第 n 頁的翻譯（段落對照）
 //   notes.json       劃線與筆記
 //   chat.json        問 AI 的紀錄
-const { MAX_PDF, inspectPdf, extractPage } = require('./src/infrastructure/pdf/documents.cjs');
+const { MAX_PDF, inspectPdf, extractPage } = require('./src/infrastructure/pdf/documents.ts');
 const paperDir = (pid, rid) => path.join(PROJ, pid, 'papers', rid);
 const readPaper = (pid, rid) => readJSON(path.join(paperDir(pid, rid), 'paper.json'));
 function writePaper(pid, rid, p) { writeJSON(path.join(paperDir(pid, rid), 'paper.json'), { ...p, rid }); return p; }
