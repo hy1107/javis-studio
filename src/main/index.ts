@@ -1,9 +1,9 @@
 import { runDesktop } from './desktop'
-import { app } from 'electron'
-import { join } from 'node:path'
+import { app, dialog, shell } from 'electron'
+import { createServerApp } from '../../main.ts'
 
 if (app.requestSingleInstanceLock()) {
-  runDesktop(require(join(app.getAppPath(), 'main.cjs')))
+  runDesktop(createServerApp({ app, dialog, shell }))
 } else {
   app.quit()
 }

@@ -5,10 +5,7 @@ directories:
 files:
   - out/main/**/*
   - out/preload/**/*
-  - main.cjs
   - icon.png
-  - src/infrastructure/**/*.cjs
-  - src/server/**/*.cjs
   - web/**/*
 asar: true
 mac:

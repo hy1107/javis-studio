@@ -10,7 +10,7 @@ let storage;
 after(() => { storage?.close(); rmSync(root, { recursive: true, force: true }); });
 process.env.PJ_DATA = join(root, 'data');
 process.env.PJ_CONF = root;
-const { handle } = require('../main.cjs');
+const { handle } = require('../main.ts');
 
 async function request(method, url, body, expectedStatus = 200) {
   const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body ?? {}));
@@ -72,7 +72,7 @@ test('舊專案缺少文獻目錄時仍可讀取，略過暫存檔與損壞的�
 });
 
 test('還原專案時保留同 ID 的新專案', async () => {
-  storage = require('../main.cjs').initializeStorage();
+  storage = require('../main.ts').initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/reused';
   await request('PUT', url + '/meta', { name: '舊版' });
@@ -92,7 +92,7 @@ test('還原專案時保留同 ID 的新專案', async () => {
 });
 
 test('還原無衝突專案沿用原 ID，僅存在於 SQLite 的同 ID 專案也不會被覆蓋', async () => {
-  storage = require('../main.cjs').initializeStorage();
+  storage = require('../main.ts').initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/restore_same';
   await request('PUT', url + '/meta', { name: '原專案' });
@@ -335,7 +335,7 @@ test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文�
 });
 
 test('索引模式下備份與讀回完整章節、文獻', async () => {
-  storage = require('../main.cjs').initializeStorage();
+  storage = require('../main.ts').initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/snapshot';
   await request('PUT', url + '/meta', { name: '快照' });

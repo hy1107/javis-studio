@@ -17,7 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export interface PaperListEntry {
   hasPdf?: boolean;
-  meta?: { title?: string };
+  meta?: { title?: string } | null;
   pages?: number;
   status?: string;
   lastPage?: number;
