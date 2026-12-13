@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, EmptyState, ProgressBar, SegmentedControl } from '../../ui/index.ts';
 
 export interface TeachingTermOption {
   id: string;
@@ -83,9 +84,9 @@ function MaterialsSection({ data }: { data: TeachingCourseDetailProps['materials
   return (
     <div className="tmz" data-mdrop="1">
       <div className="tmtool">
-        <button className="pri" data-t="mat-file">＋ 上傳檔案</button>
+        <Button variant="primary" data-t="mat-file">＋ 上傳檔案</Button>
         <input type="file" id="tmFile" multiple hidden />
-        <button data-t="mat-link">＋ 加連結</button>
+        <Button data-t="mat-link">＋ 加連結</Button>
         <span className="hint">PDF、Word、簡報、網頁、論文、YouTube 都可以；檔案也能直接拖進來</span>
         <span style={{ flex: 1 }} />
         <select id="tmF" aria-label="篩選週次" defaultValue={weekFilter}>
@@ -116,16 +117,16 @@ function MaterialsSection({ data }: { data: TeachingCourseDetailProps['materials
                 {m.tags.length > 0 && (
                   <div className="idm">
                     {m.tags.map((tag, idx) => (
-                      <span key={idx} className="idt">{tag}</span>
+                      <Badge key={idx} tone="neutral" className="idt">{tag}</Badge>
                     ))}
                   </div>
                 )}
                 {m.note && <div className="tmn">{m.note}</div>}
               </div>
               <div className="tma">
-                {m.kind === 'file' && <button className="ghost" data-mdl="1">下載</button>}
-                <button className="ghost" data-medit="1">編輯</button>
-                <button className="ghost danger" data-mdel="1">刪除</button>
+                {m.kind === 'file' && <Button variant="ghost" size="sm" data-mdl="1">下載</Button>}
+                <Button variant="ghost" size="sm" data-medit="1">編輯</Button>
+                <Button variant="danger" size="sm" className="ghost" data-mdel="1">刪除</Button>
               </div>
             </div>
           ))
@@ -139,7 +140,7 @@ function CourseDetailSection({ course: c }: { course: TeachingCourseDetailProps 
   return (
     <div className="hw">
       <div className="tcv">
-        <button className="ghost" data-t="back">‹ 回到教學</button>
+        <Button variant="ghost" data-t="back">‹ 回到教學</Button>
         <div className="tch">
           <h1>
             <span className="sdot" style={{ background: c.schoolColor }} />
@@ -155,22 +156,31 @@ function CourseDetailSection({ course: c }: { course: TeachingCourseDetailProps 
             )}
           </div>
           <div className="row">
-            <button data-t="course-edit">編輯課程</button>
-            <button data-t="course-copy">複製到其他學期</button>
-            <button data-t="course-exp">匯出進度表</button>
-            <button data-t="course-nlm">NotebookLM</button>
+            <Button data-t="course-edit">編輯課程</Button>
+            <Button data-t="course-copy">複製到其他學期</Button>
+            <Button data-t="course-exp">匯出進度表</Button>
+            <Button data-t="course-nlm">NotebookLM</Button>
             <span style={{ flex: 1 }} />
-            <button className="ghost danger" data-t="course-del">刪除課程</button>
+            <Button variant="danger" className="ghost" data-t="course-del">刪除課程</Button>
           </div>
         </div>
-        <div className="seg tctab" role="tablist">
-          <button data-t="ctab-w" className={c.activeTab !== 'm' ? 'on' : ''} role="tab">
-            {c.kind === 'adhoc' ? '上課紀錄' : '每週進度'}
-          </button>
-          <button data-t="ctab-m" className={c.activeTab === 'm' ? 'on' : ''} role="tab">
-            教材與參考資料（{c.matsCount}）
-          </button>
-        </div>
+        <SegmentedControl
+          className="tctab"
+          ariaLabel="課程檢視切換"
+          value={c.activeTab}
+          options={[
+            {
+              value: 'w',
+              label: c.kind === 'adhoc' ? '上課紀錄' : '每週進度',
+              dataAttrs: { 'data-t': 'ctab-w' },
+            },
+            {
+              value: 'm',
+              label: `教材與參考資料（${c.matsCount}）`,
+              dataAttrs: { 'data-t': 'ctab-m' },
+            },
+          ]}
+        />
         {c.activeTab === 'm' ? (
           <MaterialsSection data={c.materials} />
         ) : (
@@ -185,7 +195,7 @@ export function TeachingView({ loading, terms, activeTerm, courseDetail, overvie
   if (loading) {
     return (
       <div className="hw">
-        <div className="hempty"><h2>載入中…</h2></div>
+        <EmptyState variant="boxed" title="載入中…" />
       </div>
     );
   }
@@ -218,9 +228,9 @@ export function TeachingView({ loading, terms, activeTerm, courseDetail, overvie
       <span style={{ flex: 1 }} />
       {activeTerm && (
         <>
-          <button className="ghost" data-t="ics" title="匯入 Google 日曆或 Apple 行事曆">匯出行事曆</button>
-          <button data-t="ev-new" title="演講、會議等一次性的行程">＋ 新增行程</button>
-          <button className="pri" data-t="course-new">＋ 新增課程</button>
+          <Button variant="ghost" data-t="ics" title="匯入 Google 日曆或 Apple 行事曆">匯出行事曆</Button>
+          <Button data-t="ev-new" title="演講、會議等一次性的行程">＋ 新增行程</Button>
+          <Button variant="primary" data-t="course-new">＋ 新增課程</Button>
         </>
       )}
     </div>
@@ -230,13 +240,12 @@ export function TeachingView({ loading, terms, activeTerm, courseDetail, overvie
     return (
       <div className="hw">
         {header}
-        <div className="hempty">
-          <h2>先建立一個學期</h2>
-          <p>學期就像一個資料夾，只要取名字（例如 115-2）。各校的開學日、週數在新增課程時再填。</p>
-          <div className="act">
-            <button className="pri" data-t="term-new">建立學期</button>
-          </div>
-        </div>
+        <EmptyState
+          variant="boxed"
+          title="先建立一個學期"
+          description="學期就像一個資料夾，只要取名字（例如 115-2）。各校的開學日、週數在新增課程時再填。"
+          actions={<Button variant="primary" data-t="term-new">建立學期</Button>}
+        />
       </div>
     );
   }
@@ -291,10 +300,7 @@ export function TeachingView({ loading, terms, activeTerm, courseDetail, overvie
                     <span className="tclb">
                       <b>{c.name}</b>
                       <span className="hint">{c.subtitle}</span>
-                      <span className="pr">
-                        <span className="bar"><i style={{ width: `${pct}%` }} /></span>
-                        <span>{c.done}／{c.total}</span>
-                      </span>
+                      <ProgressBar value={pct} label={`${c.done}／${c.total}`} />
                     </span>
                   </button>
                 );

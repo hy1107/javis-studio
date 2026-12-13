@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Button, ProgressBar } from '../../ui/index.ts';
 
 export interface ReaderProgressProps {
   pages: number;
@@ -87,22 +88,23 @@ export function ReaderProgressBar({
   return (
     <>
       <span>{pages} 頁</span>
-      <span className="bar">
-        <i style={{ width: `${state === 'none' && !doneCount ? 0 : progressPct}%` }} />
-      </span>
-      <span>{transLabel}</span>
+      <ProgressBar
+        value={state === 'none' && !doneCount ? 0 : progressPct}
+        label={transLabel}
+        style={{ width: 240 }}
+      />
       {state === 'running' ? (
-        <button data-tp="pause">暫停翻譯</button>
+        <Button size="xs" data-tp="pause">暫停翻譯</Button>
       ) : state === 'error' ? (
         <>
           <span>{errorText}</span>
-          <button data-tp="start">再試一次</button>
+          <Button size="xs" data-tp="start">再試一次</Button>
         </>
       ) : state === 'none' || doneCount < targetCount ? (
         hasFailed ? (
-          <button data-tp="retry">重試失敗的頁面</button>
+          <Button size="xs" data-tp="retry">重試失敗的頁面</Button>
         ) : (
-          <button data-tp="start">{doneCount && state !== 'none' ? '繼續翻譯' : '開始翻譯'}</button>
+          <Button size="xs" data-tp="start">{doneCount && state !== 'none' ? '繼續翻譯' : '開始翻譯'}</Button>
         )
       ) : null}
       {state !== 'running' && (

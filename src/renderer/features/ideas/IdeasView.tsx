@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, SectionHeader } from '../../ui/index.ts';
 
 export interface IdeaReadingItem {
   title?: string;
@@ -77,7 +78,7 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
   if (!loaded) {
     return (
       <div className="hsec2">
-        <div className="hh2"><h2>點子與規劃</h2></div>
+        <SectionHeader level="section" title="點子與規劃" />
         <p className="hint">載入中…</p>
       </div>
     );
@@ -90,10 +91,7 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
 
   return (
     <div className="hsec2 ids">
-      <div className="hh2">
-        <h2>點子與規劃</h2>
-        <span className="cnt">{ideas.length} 個</span>
-      </div>
+      <SectionHeader level="section" title="點子與規劃" count={`${ideas.length} 個`} />
       <input
         id="idQ"
         className="idq"
@@ -118,7 +116,7 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
                     {x.desc && <div className="hint">{truncate(x.desc, 70)}</div>}
                     <div className="idm">
                       {(x.tags || []).map((t, idx) => (
-                        <span key={idx} className="idt">{t}</span>
+                        <Badge key={idx} tone="neutral" className="idt">{t}</Badge>
                       ))}
                       {(x.reading || []).length > 0 && (
                         <span className="hint">閱讀 {(x.reading || []).length}</span>
@@ -176,7 +174,7 @@ export function IdeaDetailPage({
 
   return (
     <div className="hw idp">
-      <button className="ghost" data-ia="back">‹ 回到主頁</button>
+      <Button variant="ghost" data-ia="back">‹ 回到主頁</Button>
       <div className="idph2">
         <input id="iT" className="idti" defaultValue={x.title || ''} placeholder="論文點子的標題" />
         <select id="iS" aria-label="狀態" defaultValue={x.st}>
@@ -185,12 +183,12 @@ export function IdeaDetailPage({
           ))}
         </select>
         {x.st === 'done' && linkedProjectExists ? (
-          <button data-ia="goproj">打開專案</button>
+          <Button data-ia="goproj">打開專案</Button>
         ) : (
-          <button className="pri" data-ia="up">升級成專案</button>
+          <Button variant="primary" data-ia="up">升級成專案</Button>
         )}
-        <button data-ia="nlm">NotebookLM</button>
-        <button className="ghost danger" data-ia="del">刪除</button>
+        <Button data-ia="nlm">NotebookLM</Button>
+        <Button variant="danger" className="ghost" data-ia="del">刪除</Button>
       </div>
 
       <div className="grid2 idmeta">

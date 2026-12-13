@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { Button } from '../../ui/index.ts';
 
 interface ToolbarProps {
   types: Record<string, { name: string }>;
@@ -10,20 +11,20 @@ export function CanvasToolbar({ types, canUndo, showRefs }: ToolbarProps) {
   return (
     <>
       {Object.entries(types).map(([key, type]) => (
-        <button key={key} className={'t-' + key} data-add={key}>
+        <Button key={key} size="sm" className={'t-' + key} data-add={key}>
           <span className="sw" />{type.name}
-        </button>
+        </Button>
       ))}
-      <button data-tool="frame" title="用區塊把泡泡分成階段">＋ 區塊</button>
-      <button data-tool="note" title="在畫布上放一段文字（註解、說明）">＋ 文字</button>
-      <button data-tool="todo" title="放一個可以打勾的待辦事項">＋ 待辦</button>
+      <Button size="sm" data-tool="frame" title="用區塊把泡泡分成階段">＋ 區塊</Button>
+      <Button size="sm" data-tool="note" title="在畫布上放一段文字（註解、說明）">＋ 文字</Button>
+      <Button size="sm" data-tool="todo" title="放一個可以打勾的待辦事項">＋ 待辦</Button>
       <span className="sep" />
-      <button data-tool="undo" disabled={!canUndo} title="Ctrl+Z">復原</button>
-      <button data-tool="layout" title="依流程順序自動排列">自動排列</button>
-      <button data-tool="refs" aria-pressed={showRefs} title="在畫布上顯示文獻卡片與細線">
+      <Button size="sm" data-tool="undo" disabled={!canUndo} title="Ctrl+Z">復原</Button>
+      <Button size="sm" data-tool="layout" title="依流程順序自動排列">自動排列</Button>
+      <Button size="sm" data-tool="refs" aria-pressed={showRefs} title="在畫布上顯示文獻卡片與細線">
         {showRefs ? '隱藏文獻' : '顯示文獻'}
-      </button>
-      <button data-tool="img" title="把這個頁籤存成 PNG 或 SVG 圖片">匯出圖片</button>
+      </Button>
+      <Button size="sm" data-tool="img" title="把這個頁籤存成 PNG 或 SVG 圖片">匯出圖片</Button>
     </>
   );
 }
