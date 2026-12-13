@@ -49,6 +49,11 @@ import {
   SegmentedControl,
   Callout,
   Icon,
+  Field,
+  Input,
+  Textarea,
+  Select,
+  Checkbox,
 } from '../../ui/index.ts';
 ```
 
@@ -61,6 +66,11 @@ import {
 - **`SegmentedControl`**：`variant?: 'buttons' | 'pill'`，`size?: 'md' | 'sm'`，`options`（支援 `dataAttrs` 相容事件委派）、`value`、`onChange`。
 - **`Callout`**：`tone?: 'warn' | 'success' | 'info' | 'danger'`。
 - **`Icon`**：統一 1.8px 線條 SVG 圖示（`paper`、`folder`、`home`、`edit`、`settings`、`plus`、`close`、`check`、`book`、`palette`、`copy`、`trash`、`external`），預設 `aria-hidden="true"`，傳入 `label` 自動轉為 `role="img"`。
+- **`Field`**：標準表單欄位容器，支援 `label`、`htmlFor`、`hint`、`error`（`role="alert"`）、`required`、`compact`。
+- **`Input`**：單行文字與搜尋輸入，支援 `inputSize?: 'md' | 'sm'`、`variant?: 'default' | 'underline'`、`mono?: boolean`、`invalid?: boolean`。
+- **`Textarea`**：多行文字輸入，支援 `textareaSize?: 'md' | 'sm'`、`mono?: boolean`（如 LaTeX 公式）、`invalid?: boolean`。
+- **`Select`**：下拉選單，支援 `selectSize?: 'md' | 'sm'`、`autoWidth?: boolean`、`invalid?: boolean`，可傳 `options` 陣列或自訂 `<option>` 子節點。
+- **`Checkbox`**：勾選框元件，內建 `<label>` 包覆，支援 `label`、`description`、`compact?: boolean`。
 
 ## 5. 開發規範
 

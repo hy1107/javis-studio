@@ -24,6 +24,7 @@ test('CSS design tokens 與 components 檔案結構完整並保留向下相容�
   for (const primitiveClass of [
     '.ds-btn', '.ds-badge', '.ds-card', '.ds-progress',
     '.ds-section-header', '.ds-empty', '.ds-seg', '.ds-callout', '.ds-icon',
+    '.ds-field', '.ds-input', '.ds-textarea', '.ds-select', '.ds-checkbox',
   ]) {
     assert.ok(componentsCss.includes(primitiveClass), `components.css 應定義 ${primitiveClass}`);
   }
@@ -68,6 +69,12 @@ test('Design System Playground 與重構後的視圖正確渲染核心組件', a
   assert.ok(overlay.querySelector('.ds-callout--success'), '應展示提示框');
   assert.ok(overlay.querySelector('.ds-empty--boxed'), '應展示盒狀空狀態');
   assert.ok(overlay.querySelector('.ds-progress__track'), '應展示進度條');
+  assert.ok(overlay.querySelector('.ds-field__label'), '應展示表單欄位標籤');
+  assert.ok(overlay.querySelector('.ds-input[aria-invalid="true"]'), '應展示驗證錯誤輸入框');
+  assert.ok(overlay.querySelector('.ds-field__error[role="alert"]'), '應展示無障礙錯誤訊息');
+  assert.ok(overlay.querySelector('.ds-select'), '應展示下拉選單');
+  assert.ok(overlay.querySelector('.ds-textarea--mono'), '應展示等寬多行輸入');
+  assert.ok(overlay.querySelector('.ds-checkbox input[type="checkbox"]'), '應展示勾選框');
 
   pg.close();
   assert.equal(dom.window.document.querySelector('.ds-pg-overlay'), null, '關閉後應卸載 Playground');
@@ -116,5 +123,6 @@ test('Design System Playground 與重構後的視圖正確渲染核心組件', a
   assert.ok(mount.querySelector('.ds-card--highlighted'), '目標期刊卡片應套用 Card highlighted');
   assert.ok(mount.querySelector('.ds-badge--accent-solid'), '目標期刊徽章應套用 Badge accent-solid');
   assert.ok(mount.querySelector('.ds-badge--success'), 'Q1 徽章應套用 Badge success');
+  assert.ok(mount.querySelector('#sNote.ds-textarea'), '投稿偏好輸入框應套用 Textarea');
   renderSubmit(null, null);
 });

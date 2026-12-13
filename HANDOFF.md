@@ -41,9 +41,9 @@
 ### 設計系統與共用 UI 組件庫（`feat/design-system`）
 
 - **CSS Design Tokens 與基礎樣式**：新增 `web/styles/tokens.css`（`@layer tokens, base, components;`，系統化莫蘭迪暖紙色盤、語意色、字體、間距、圓角、陰影與 Z-Index，完整保留既有變數別名）與 `web/styles/components.css`，並由 `web/index.html` 載入。
-- **核心 React UI 組件庫**：新增 `src/renderer/ui/`（`Button`、`Badge`、`Card`、`ProgressBar`、`SectionHeader`、`EmptyState`、`SegmentedControl`、`Callout`、`Icon`、`cx`）。
-- **互動式組件展示頁（Playground）**：新增 `src/renderer/features/design-system/DesignSystemView.tsx`，可由「設定 → 開啟組件展示頁」、URL `?ds=1` / `#design-system` 或 `window.openDesignSystem()` 開啟，支援點擊色票複製 CSS Token 與互動預覽全部組件。
-- **既有視圖全面套用**：重構 `ProjectGrid`、`HomeSections`、`PaperShelfView`、`SubmitView`、`ManuscriptsView`、`IdeasView`、`TeachingView`、`WeekStripView`、`ReaderSideView` 與 `CanvasToolbar` 套用設計系統組件，並附設計規範文件 `docs/design-system.md` 與單元測試 `tests/design-system.test.mjs`。
+- **核心 React UI 組件庫**：新增 `src/renderer/ui/`（`Button`、`Badge`、`Card`、`ProgressBar`、`SectionHeader`、`EmptyState`、`SegmentedControl`、`Callout`、`Icon`、`Field`、`Input`、`Textarea`、`Select`、`Checkbox`、`cx`）。
+- **互動式組件展示頁（Playground）**：新增 `src/renderer/features/design-system/DesignSystemView.tsx`，可由「設定 → 開啟組件展示頁」、URL `?ds=1` / `#design-system` 或 `window.openDesignSystem()` 開啟，支援點擊色票複製 CSS Token 與互動預覽全部組件（含表單與錯誤狀態）。
+- **既有視圖全面套用**：重構 `ProjectGrid`、`HomeSections`、`PaperShelfView`、`SubmitView`、`ManuscriptsView`、`IdeasView`、`TeachingView`、`WeekStripView`、`InspectorView`、`ReaderSideView` 與 `CanvasToolbar` 套用設計系統與表單組件，並附設計規範文件 `docs/design-system.md` 與單元測試 `tests/design-system.test.mjs`。
 
 ### P1 · 階段 6，桌面 E2E 驗收擴充
 
