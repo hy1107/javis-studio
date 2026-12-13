@@ -42,3 +42,4 @@ export { createManuscriptsRenderer } from '../manuscripts/ManuscriptsView';
 export { createSubmitRenderer } from '../submit/SubmitView';
 export { createWeekStripRenderer } from '../teaching/WeekStripView';
 export { createPaperShelfRenderer } from '../papers/PaperShelfView';
+export { createTeachingRenderer } from '../teaching/TeachingView';
