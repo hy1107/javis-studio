@@ -7,6 +7,7 @@ import {
   EmptyState,
   SectionHeader,
   SegmentedControl,
+  Select,
   type BadgeTone,
 } from '../../ui/index.ts';
 
@@ -363,11 +364,11 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
               const doneVer = t.doneIn ? versionById.get(t.doneIn) : undefined;
               return (
                 <div key={t.id} className={'mtd s-' + t.st} data-tdid={t.id}>
-                  <select data-tdst="" aria-label="狀態" className={'s-' + t.st} defaultValue={t.st}>
+                  <Select data-tdst="" selectSize="sm" aria-label="狀態" className={'s-' + t.st} defaultValue={t.st}>
                     {Object.entries(todoStatusLabels).map(([k, v]) => (
                       <option key={k} value={k}>{v}</option>
                     ))}
-                  </select>
+                  </Select>
                   <div className="mtdb" data-ms="td-edit" tabIndex={0}>
                     <div>{t.text}</div>
                     <div className="hint">

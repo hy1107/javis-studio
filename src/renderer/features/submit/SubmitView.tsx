@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Badge, Button, Callout, Card, SectionHeader } from '../../ui/index.ts';
+import { Badge, Button, Callout, Card, Field, SectionHeader, Textarea } from '../../ui/index.ts';
 
 export interface JournalEvidence {
   title: string;
@@ -69,13 +69,14 @@ export function SubmitView({
       )}
 
       <div className="shadd" style={{ paddingTop: 14 }}>
-        <label htmlFor="sNote" style={{ marginTop: 0 }}>偏好（可留空）</label>
-        <textarea
-          id="sNote"
-          rows={2}
-          placeholder="例：希望審稿快一點、偏好 Q1、可以接受開放取用的版面費"
-          defaultValue={note}
-        />
+        <Field label="偏好（可留空）" htmlFor="sNote" compact>
+          <Textarea
+            id="sNote"
+            rows={2}
+            placeholder="例：希望審稿快一點、偏好 Q1、可以接受開放取用的版面費"
+            defaultValue={note}
+          />
+        </Field>
         <div className="row" style={{ marginTop: 10 }}>
           <Button variant="primary" id="sGo" disabled={!hasClaude}>
             {journals.length > 0 ? '重新推薦期刊' : '請 Claude 推薦期刊'}

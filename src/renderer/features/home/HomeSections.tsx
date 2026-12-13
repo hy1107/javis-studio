@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Badge, Button, Card, Icon, ProgressBar, SectionHeader, type BadgeTone } from '../../ui/index.ts';
+import { Badge, Button, Card, Icon, Input, ProgressBar, SectionHeader, Select, type BadgeTone } from '../../ui/index.ts';
 
 const PAPER_STATUS_TONE: Record<string, BadgeTone> = {
   reading: 'accent',
@@ -108,25 +108,25 @@ export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] 
         actions={
           all.length > 0 && (
             <>
-              <input id="hpQ" type="search" placeholder="搜尋標題、作者、key" defaultValue={query} />
-              <select id="hpProj" aria-label="專案" defaultValue={projectFilter}>
+              <Input id="hpQ" type="search" inputSize="sm" placeholder="搜尋標題、作者、key" defaultValue={query} />
+              <Select id="hpProj" selectSize="sm" autoWidth aria-label="專案" defaultValue={projectFilter}>
                 <option value="all">所有專案</option>
                 {hasInbox && <option value="inbox">未分專案</option>}
                 {projects.map(([id, name]) => (
                   <option key={id} value={id}>{name}</option>
                 ))}
-              </select>
-              <select id="hpSt" aria-label="閱讀狀態" defaultValue={statusFilter}>
+              </Select>
+              <Select id="hpSt" selectSize="sm" autoWidth aria-label="閱讀狀態" defaultValue={statusFilter}>
                 <option value="all">全部狀態</option>
                 <option value="unread">未讀</option>
                 <option value="reading">閱讀中</option>
                 <option value="read">已讀</option>
-              </select>
-              <select id="hpSort" aria-label="排序" defaultValue={sort}>
+              </Select>
+              <Select id="hpSort" selectSize="sm" autoWidth aria-label="排序" defaultValue={sort}>
                 <option value="opened">最近打開</option>
                 <option value="added">最近加入</option>
                 <option value="title">標題</option>
-              </select>
+              </Select>
             </>
           )
         }
@@ -198,21 +198,21 @@ export function HomeBooksSection({ data }: { data: HomeSectionsProps['books'] })
           <>
             {all.length > 0 && (
               <>
-                <input id="bkQ" type="search" placeholder="搜尋書名、作者" defaultValue={query} />
+                <Input id="bkQ" type="search" inputSize="sm" placeholder="搜尋書名、作者" defaultValue={query} />
                 {lists.length > 0 && (
-                  <select id="bkList" aria-label="書單" defaultValue={listFilter}>
+                  <Select id="bkList" selectSize="sm" autoWidth aria-label="書單" defaultValue={listFilter}>
                     <option value="all">所有書單</option>
                     {lists.map(l => (
                       <option key={l} value={l}>{l}</option>
                     ))}
-                  </select>
+                  </Select>
                 )}
-                <select id="bkSt" aria-label="狀態" defaultValue={statusFilter}>
+                <Select id="bkSt" selectSize="sm" autoWidth aria-label="狀態" defaultValue={statusFilter}>
                   <option value="all">全部狀態</option>
                   <option value="want">想讀</option>
                   <option value="reading">在讀</option>
                   <option value="done">讀完</option>
-                </select>
+                </Select>
               </>
             )}
             <Button variant="primary" size="sm" id="bkAdd">＋ 加入書</Button>

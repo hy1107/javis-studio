@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Badge, Button, EmptyState, ProgressBar, SegmentedControl } from '../../ui/index.ts';
+import { Badge, Button, EmptyState, Input, ProgressBar, SegmentedControl, Select } from '../../ui/index.ts';
 
 export interface TeachingTermOption {
   id: string;
@@ -89,14 +89,14 @@ function MaterialsSection({ data }: { data: TeachingCourseDetailProps['materials
         <Button data-t="mat-link">＋ 加連結</Button>
         <span className="hint">PDF、Word、簡報、網頁、論文、YouTube 都可以；檔案也能直接拖進來</span>
         <span style={{ flex: 1 }} />
-        <select id="tmF" aria-label="篩選週次" defaultValue={weekFilter}>
+        <Select id="tmF" selectSize="sm" autoWidth aria-label="篩選週次" defaultValue={weekFilter}>
           <option value="">全部（{totalCount}）</option>
           <option value="_none">還沒指定週次（{unassignedCount}）</option>
           {weekOptions.map(opt => (
             <option key={opt.key} value={opt.key}>{opt.label}（{opt.count}）</option>
           ))}
-        </select>
-        <input id="tmQ" type="search" placeholder="搜尋標題、筆記、標籤" defaultValue={query} />
+        </Select>
+        <Input id="tmQ" type="search" inputSize="sm" placeholder="搜尋標題、筆記、標籤" defaultValue={query} />
       </div>
       <div className="tml">
         {rows.length === 0 ? (
@@ -209,12 +209,12 @@ export function TeachingView({ loading, terms, activeTerm, courseDetail, overvie
       <h1>教學</h1>
       {terms.length > 0 && (
         <>
-          <select id="tTerm" aria-label="學期" defaultValue={activeTerm?.id || ''}>
+          <Select id="tTerm" selectSize="sm" autoWidth aria-label="學期" defaultValue={activeTerm?.id || ''}>
             {terms.map(x => (
               <option key={x.id} value={x.id}>{x.name}</option>
             ))}
             <option value="__new">＋ 新增學期…</option>
-          </select>
+          </Select>
           <button
             className="ghost ticon"
             data-t="term-edit"
