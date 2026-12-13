@@ -8,3 +8,8 @@ node_modules/
 out/
 *.zip
 .DS_Store
+/web/generated/
+
+/release/
+/test-results/
+/playwright-report/

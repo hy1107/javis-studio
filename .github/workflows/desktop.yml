@@ -1,0 +1,47 @@
+name: Desktop checks
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: mac
+          - os: windows-latest
+            target: win
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run package:${{ matrix.target }}
+      - name: Validate packaged application
+        shell: bash
+        run: |
+          if [[ "${{ matrix.target }}" == "mac" ]]; then
+            export JAVIS_EXECUTABLE="$(find "$PWD/release" -path '*/Contents/MacOS/Javis Studio' -print -quit)"
+          else
+            export JAVIS_EXECUTABLE="$(cygpath -w "$PWD/release/win-unpacked/Javis Studio.exe")"
+          fi
+          test -n "$JAVIS_EXECUTABLE"
+          npx --no-install playwright test
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Javis-Studio-${{ matrix.target }}
+          path: |
+            release/*.dmg
+            release/*.exe
+          if-no-files-found: error

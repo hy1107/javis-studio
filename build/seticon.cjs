@@ -11,7 +11,8 @@ const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
 if (vi) {
   const l = { lang: 1033, codepage: 1200 };
   vi.setStringValues(l, { ProductName: 'Javis Studio', FileDescription: 'Javis Studio', CompanyName: 'Javis Studio', OriginalFilename: 'Javis Studio.exe', InternalName: 'Javis Studio', LegalCopyright: 'Javis Studio' });
-  vi.setFileVersion(1, 7, 1, 0, 1033); vi.setProductVersion(1, 7, 1, 0, 1033);
+  const version = require('../package.json').version.split('-')[0].split('.').map(Number);
+  vi.setFileVersion(...version, 0, 1033); vi.setProductVersion(...version, 0, 1033);
   vi.outputToResourceEntries(res.entries);
 }
 res.outputResource(exe);
