@@ -46,3 +46,4 @@ export { createTeachingRenderer } from '../teaching/TeachingView';
 export { mountCanvasNodes } from './CanvasNodesView';
 export { mountInspector } from './InspectorView';
 export { createReaderProgressRenderer, createReaderSideRenderer } from '../reader/ReaderSideView';
+export { createDesignSystemRenderer } from '../design-system/DesignSystemView';
