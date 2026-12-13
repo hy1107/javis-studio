@@ -39,3 +39,5 @@ export { createHomeProjectGridRenderer, createHomeTrashRenderer } from '../home/
 export { createHomeSectionsRenderer } from '../home/HomeSections';
 export { createIdeasBoardRenderer, createIdeaDetailRenderer } from '../ideas/IdeasView';
 export { createManuscriptsRenderer } from '../manuscripts/ManuscriptsView';
+export { createSubmitRenderer } from '../submit/SubmitView';
+export { createWeekStripRenderer } from '../teaching/WeekStripView';

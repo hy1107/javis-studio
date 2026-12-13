@@ -98,7 +98,11 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   find('#dfGo').click();
   await waitUntil(() => find('.mschip.on'));
   assert.match(find('.mschip.on').textContent, /期刊投稿版/);
-  // 回到首頁，確認 React ProjectGrid 與 HomeSections（全部論文、書櫃、寫作 Skill）皆正確渲染
+  // 切換至 React 投稿頁
+  find('[data-tab="@submit"]').click();
+  await waitUntil(() => find('#sNote'));
+  assert.match(find('#shelf').textContent, /投稿/);
+  // 回到首頁，確認 React 本週行程、ProjectGrid 與 HomeSections 皆正確渲染
   find('#homeBtn').click();
   await waitUntil(() => find('[data-hm="research"]'));
   find('[data-hm="research"]').click();

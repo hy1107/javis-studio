@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1526,7 +1526,9 @@ const renderHomeSections = createHomeSectionsRenderer();
 const renderIdeasBoard = createIdeasBoardRenderer();
 const renderIdeaDetail = createIdeaDetailRenderer();
 const renderManuscripts = createManuscriptsRenderer();
-function unmountShelfReact(){renderManuscripts(null,null)}
+const renderSubmitView = createSubmitRenderer();
+const renderWeekStrip = createWeekStripRenderer();
+function unmountShelfReact(){renderManuscripts(null,null);renderSubmitView(null,null)}
 function buildHomeSectionsProps(){
  const pq=hpQ.toLowerCase(),pAll=homePapers;
  const pFiltered=pAll.filter(x=>(!pq||[x.title,x.authors,x.key,x.venue].join(' ').toLowerCase().includes(pq))&&(hpProj==='all'||(hpProj==='inbox'?x.inbox:x.pid===hpProj))&&(hpSt==='all'||x.status===hpSt))
@@ -1545,7 +1547,7 @@ function buildHomeSectionsProps(){
   skills:{items:skillItems,formatWhen:fmtWhen}
  };
 }
-function unmountHomeReact(){renderHomeProjectGrid(null,null);renderHomeSections(null,null);renderHomeTrash(null,null);renderIdeasBoard(null,null);renderIdeaDetail(null,null)}
+function unmountHomeReact(){renderHomeProjectGrid(null,null);renderHomeSections(null,null);renderHomeTrash(null,null);renderIdeasBoard(null,null);renderIdeaDetail(null,null);renderWeekStrip(null,null)}
 function buildIdeasBoardProps(){
  const projectNames={};projects.forEach(p=>{if(p&&p.id)projectNames[p.id]=p.name||''});
  return{loaded:!!ID,ideas:ID?ID.ideas:[],statusLabels:IST,projectNames,truncate:trunc};
@@ -1562,7 +1564,7 @@ function buildIdeaDetailProps(x){
  };
 }
 function renderHome(){const el=$('#home');if(!store){unmountHomeReact();el.innerHTML='<div class="hw"><div class="hempty"><h2>連線中…</h2></div></div>';return}
- if(LOCAL&&homeMode==='home'){unmountHomeReact();if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML=`<div class="hw hdash">${weekStripHTML()}</div>`;return}
+ if(LOCAL&&homeMode==='home'){unmountHomeReact();if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML='<div id="weekStripMount"></div>';renderWeekStrip($('#weekStripMount'),buildWeekStripProps());return}
  if(LOCAL&&homeMode==='teach'){unmountHomeReact();if(!TD){el.innerHTML=teachHTML();loadTeach().then(()=>{if(!P)renderHome()});return}const y=scrollY;el.innerHTML=teachHTML();el.querySelectorAll('.ttab textarea').forEach(tAuto);window.scrollTo(0,y);return}
  if(LOCAL){if(!ID){loadIdeas().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}if(!TD){loadTeach().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}
   if(IV.open&&ID){const x=idOf(IV.open);if(x){unmountHomeReact();el.innerHTML='<div id="ideaDetailMount"></div>';renderIdeaDetail($('#ideaDetailMount'),buildIdeaDetailProps(x));el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}IV.open=null}}
@@ -1854,22 +1856,17 @@ function runResearch(title,prompt,done){openModal(`${head(title,'完成後會先
 function mjlURL(j){return'https://mjl.clarivate.com/search-results?'+(j.issn?'issn='+encodeURIComponent(String(j.issn).split(/[\s/,;]+/)[0]):'search='+encodeURIComponent(j.name))}
 const safeURL=u=>/^https?:\/\//.test(String(u||''))?String(u):'';
 function renderSubmit(){unmountShelfReact();const el=$('#shelf');el.dataset.v='submit';const s=sub(),tj=targetJournal();
- const card=(j,i)=>{const tg=s.target===j.name,cites=citedFrom(j).length;return`<article class="jcard${tg?' tgt':''}">
-  <h3>${esc(j.name)}${j.abbr?`<span class="hint" style="font:400 14px 'Noto Sans TC'">${esc(j.abbr)}</span>`:''}${tg?'<span class="jbadge tg">目標期刊</span>':''}</h3>
-  <div class="jm">${[j.publisher,j.issn&&('ISSN '+j.issn)].filter(Boolean).map(esc).join(' · ')}</div>
-  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${j.index?`<span class="jbadge ix">${esc(j.index)}</span>`:''}${j.quartile?`<span class="jbadge${/q1/i.test(j.quartile)?' q1':''}">${esc(j.quartile)}</span>`:''}${j.jif?`<span class="jbadge">IF ${esc(j.jif)}${j.jifYear?`（${esc(j.jifYear)}）`:''}</span>`:''}${j.verified===false?'<span class="jbadge uv">部分資料待確認</span>':''}${cites?`<span class="jbadge">你已引用 ${cites} 篇</span>`:''}</div>
-  ${j.scopeFit?`<p style="font-size:14px;margin:10px 0 0">${esc(j.scopeFit)}</p>`:''}
-  <dl class="jgrid">${[['審稿時間',j.reviewTime],['出版模式',j.oa],['版面費',j.apc],['格式限制',j.limits],['引用格式',j.refStyle],['備註',j.notes]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  ${(j.evidence||[]).length?`<div class="hint" style="margin-top:8px">近年相關論文：</div><ul>${j.evidence.map(e=>`<li>${safeURL(e.doi)?`<a href="${esc(safeURL(e.doi))}" target="_blank" rel="noopener">${esc(e.title)}</a>`:esc(e.title)}${e.year?`（${esc(e.year)}）`:''}</li>`).join('')}</ul>`:''}
-  <div class="row" style="margin-top:12px">${tg?`<button class="pri" data-jart="${i}">找這本期刊的相關文章</button><button class="ghost" data-junset="1">取消目標</button>`:`<button class="pri" data-jset="${i}">設為目標期刊</button>`}
-  ${safeURL(j.homepage)?`<a class="hint" href="${esc(safeURL(j.homepage))}" target="_blank" rel="noopener" style="align-self:center">期刊官網</a>`:''}<a class="hint" href="${esc(mjlURL(j))}" target="_blank" rel="noopener" style="align-self:center">到 Clarivate 確認收錄</a>${safeURL(j.source)?`<a class="hint" href="${esc(safeURL(j.source))}" target="_blank" rel="noopener" style="align-self:center">分區資料來源</a>`:''}
-  <span style="flex:1"></span><button class="ghost" data-jdel="${i}">移除</button></div></article>`};
- el.innerHTML=`<div class="sw2"><div class="shh"><h1>投稿</h1><span class="hint">依這個專案的內容推薦 SSCI／SCIE 期刊，再找目標期刊裡值得引用的相關文章。</span></div>
- ${tj?`<div class="warnbox" style="background:#eef4ef;color:#3f5a48;border-color:#bcd3c2">目標期刊：<b>${esc(tj.name)}</b>　你的文獻庫目前引用這本期刊 <b>${citedFrom(tj).length}</b> 篇。按「找這本期刊的相關文章」，Claude 會找值得引用的文章，並建議放在哪個泡泡。</div>`:''}
- <div class="shadd" style="padding-top:14px"><label for="sNote" style="margin-top:0">偏好（可留空）</label><textarea id="sNote" rows="2" placeholder="例：希望審稿快一點、偏好 Q1、可以接受開放取用的版面費">${esc(s.note||'')}</textarea>
-  <div class="row" style="margin-top:10px"><button class="pri" id="sGo" ${sample?'':'disabled'}>${s.journals.length?'重新推薦期刊':'請 Claude 推薦期刊'}</button><button id="sCopy">複製請求，貼給 Claude</button><button id="sPaste">貼上 Claude 結果</button></div>
-  <p class="hint" style="margin:8px 0 0">${sample?'Claude Code 會讀這個專案的架構和文獻庫，上網查證每本期刊的收錄、分區與範圍，通常要 2–5 分鐘。':'沒有找到 Claude Code，可以用「複製請求」貼給 claude.ai，再把回覆貼回來。'}收錄狀態與 JCR 分區請以 Clarivate 為準，每本期刊都有確認連結。</p></div>
- ${s.journals.length?`<div class="subsec">推薦的期刊（${s.journals.length}）${s.at?`<span class="hint" style="font:400 12px 'Noto Sans TC';margin-left:8px">${esc(fmtWhen(s.at))}</span>`:''}</div>${s.journals.map(card).join('')}`:''}</div>`;
+ renderSubmitView(el,{
+  note:s.note||'',
+  targetName:tj?tj.name:'',
+  targetCitedCount:tj?citedFrom(tj).length:0,
+  hasClaude:!!sample,
+  updatedWhen:s.at?fmtWhen(s.at):'',
+  journals:s.journals||[],
+  citedCounts:(s.journals||[]).map(j=>citedFrom(j).length),
+  safeURL,
+  mjlURL,
+ });
  const n=$('#sNote');n.oninput=()=>{s.note=n.value;touch('meta')};
  const saveJ=list=>{s.journals=list;s.at=Date.now();touch('meta');closeModal();renderSubmit()};
  $('#sGo').onclick=()=>runResearch('Claude 正在推薦期刊',journalPrompt(),t=>saveJ(parseJournals(t)));
@@ -1928,15 +1925,18 @@ async function loadIdeas(){try{ID=await apiJ('GET','/api/ideas')}catch(_){ID={id
 function idSave(){clearTimeout(idSave.t);idSave.t=setTimeout(()=>apiJ('PUT','/api/ideas',ID).catch(()=>toast('點子儲存失敗，請再試一次')),300)}
 const idOf=id=>(ID&&ID.ideas||[]).find(x=>x.id===id);
 function newIdea(title,extra){const x={id:uid('i'),title:String(title||'').trim().slice(0,200),desc:'',tags:[],src:{kind:'self',text:''},st:'idea',at:Date.now(),upd:Date.now(),rq:{bg:'',gap:'',q:'',contrib:''},notes:'',clips:[],reading:[],...(extra||{})};ID.ideas.unshift(x);idSave();return x}
-/* 主頁：本週行程 */
-function weekStripHTML(){if(!LOCAL)return'';const nowM=monOf(today0()),mon=wkMon?new Date(wkMon):nowM;
+/* 主頁：本週行程（已遷移至 src/renderer/features/teaching/WeekStripView.tsx） */
+function buildWeekStripProps(){
+ const nowM=monOf(today0()),mon=wkMon?new Date(wkMon):nowM;
  const items=[];if(TD){TD.terms.forEach(t=>weekItems(t,mon).forEach(i=>items.push(i)));weekEvents(mon).forEach(i=>items.push(i))}
  const due=msDue.filter(x=>{const d=pdt(x.due);return d>=mon&&d<=addD(mon,6)}).sort((a,b)=>a.due.localeCompare(b.due));
  const hm=x=>/^\d{1,2}:\d{2}/.test(x||''),untimed=items.filter(i=>!hm(i.start)||!hm(i.end));
- const chips=[...untimed.map(i=>`<button class="wki${i.ev?' ev':''}" ${i.ev?`data-tev="${esc(i.ev.id)}"`:`data-tcourse="${esc(i.c.id)}"`} style="--sc:${esc(i.ev?'#8a8175':tSchool(i.c.school).color)}"><b>週${DOW[i.day-1]} ${fmd(i.date)}</b>${esc(i.ev?i.ev.title:i.c.name)}</button>`),
-  ...due.map(x=>`<button class="wki due" data-wkd="${esc(x.pid)}" title="${esc(x.project+'・'+x.doc)}"><b>週${DOW[(pdt(x.due).getDay()+6)%7]} ${fmd(pdt(x.due))} 截止</b>${esc(trunc(x.text,40))}</button>`)];
- const dash=homeMode==='home';return`<div class="wks${wkOff&&!dash?' off':''}"><div class="hh2"><h2>${dash?'':''}本週行程</h2><span class="cnt">${fmd(mon)}–${fmd(addD(mon,6))}</span><button class="ghost" data-wk="-" aria-label="上一週">‹</button>${+mon!==+nowM?'<button class="ghost" data-wk="0">本週</button>':''}<button class="ghost" data-wk="+" aria-label="下一週">›</button>${dash?'':`<button class="ghost" data-wk="t">${wkOff?'展開':'收合'}</button>`}</div>
- ${wkOff&&!dash?'':`${chips.length?`<div class="wkchips"><span class="hint">截止與沒排時間的：</span>${chips.join('')}</div>`:''}${TD?gridHTML(items):''}`}</div>`}
+ const chips=[
+  ...untimed.map((i,idx)=>({key:'u-'+idx,kind:i.ev?'event':'course',id:i.ev?i.ev.id:i.c.id,label:`週${DOW[i.day-1]} ${fmd(i.date)}`,text:i.ev?i.ev.title:i.c.name,color:i.ev?'#8a8175':tSchool(i.c.school).color})),
+  ...due.map((x,idx)=>({key:'d-'+idx,kind:'due',id:x.pid,label:`週${DOW[(pdt(x.due).getDay()+6)%7]} ${fmd(pdt(x.due))} 截止`,text:trunc(x.text,40),title:x.project+'・'+x.doc})),
+ ];
+ return{rangeText:`${fmd(mon)}–${fmd(addD(mon,6))}`,isCurrentWeek:+mon===+nowM,isDashboard:homeMode==='home',collapsed:wkOff,chips,gridHtml:TD?gridHTML(items):''};
+}
 /* 主頁：點子板與點子規劃頁（已遷移至 src/renderer/features/ideas/IdeasView.tsx） */
 function ideaScore(x){const txt=[x.title,x.desc,...(x.tags||[]),...Object.values(x.rq||{})].join(' ').toLowerCase();const en=new Set((txt.match(/[a-z][a-z-]{3,}/g)||[]).filter(w=>!/^(with|from|that|this|their|using|based|study|paper|into|between)$/.test(w)));
  const zh=new Set();for(const s of txt.match(/[一-鿿]{2,}/g)||[])for(let i=0;i<s.length-1;i++)zh.add(s.slice(i,i+2));
