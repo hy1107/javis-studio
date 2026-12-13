@@ -1,0 +1,244 @@
+/* ==========================================================================
+   Javis Studio Design System — Morandi Paper Tokens
+   VOICE: a quiet research notebook, calm and exact, for long sessions.
+   ========================================================================== */
+
+@layer tokens, base, components;
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* ----------------------------------------------------------------------
+       Tier 1 · Primitive Palette (Morandi Warm Paper)
+       ---------------------------------------------------------------------- */
+    --palette-paper-50: #ffffff;
+    --palette-paper-100: #faf8f4;
+    --palette-paper-200: #f4f1ec;
+    --palette-paper-300: #efebe4;
+    --palette-paper-400: #e2dcd2;
+    --palette-paper-500: #cfc7ba;
+
+    --palette-ink-900: #2f2b27;
+    --palette-ink-800: #3a3631;
+    --palette-ink-600: #6b6155;
+    --palette-ink-500: #776f66;
+    --palette-ink-400: #a39b90;
+
+    --palette-terracotta-600: #87553a;
+    --palette-terracotta-500: #b07a5c;
+    --palette-terracotta-200: #e5cbb8;
+    --palette-terracotta-100: #f8efe9;
+
+    --palette-slate-600: #465059;
+    --palette-slate-500: #56606a;
+
+    --palette-blue-700: #465e73;
+    --palette-blue-500: #7d9bb5;
+    --palette-blue-200: #c3d0db;
+    --palette-blue-100: #eef2f6;
+
+    --palette-sage-700: #4f6a58;
+    --palette-sage-500: #6f9a7c;
+    --palette-sage-400: #8fae9a;
+    --palette-sage-200: #bcd3c2;
+    --palette-sage-100: #eef4ef;
+
+    --palette-mauve-700: #6f5872;
+    --palette-mauve-500: #b59bb8;
+    --palette-mauve-200: #d8c9d9;
+    --palette-mauve-100: #efe7ef;
+
+    --palette-ochre-700: #8a6a1e;
+    --palette-ochre-500: #c09a45;
+    --palette-ochre-200: #e3d2a8;
+    --palette-ochre-100: #f8f0dc;
+
+    --palette-clay-700: #8a3f2c;
+    --palette-clay-500: #bf6f5a;
+    --palette-clay-200: #e0bfb4;
+    --palette-clay-100: #f6e3dc;
+
+    /* ----------------------------------------------------------------------
+       Tier 2 · Semantic Tokens
+       ---------------------------------------------------------------------- */
+    /* Surfaces */
+    --surface-canvas: var(--palette-paper-200);
+    --surface-raised: var(--palette-paper-100);
+    --surface-subtle: var(--palette-paper-300);
+    --surface-input: var(--palette-paper-50);
+    --surface-hover: #fbf9f5;
+    --surface-wash: #f3ece0;
+
+    /* Borders */
+    --border-subtle: var(--palette-paper-400);
+    --border-default: var(--palette-paper-500);
+    --border-strong: var(--palette-ink-500);
+
+    /* Text */
+    --text-strong: var(--palette-ink-900);
+    --text-primary: var(--palette-ink-800);
+    --text-secondary: var(--palette-ink-500);
+    --text-muted: var(--palette-ink-400);
+    --text-inverse: var(--palette-paper-50);
+
+    /* Brand & Interactive */
+    --accent: var(--palette-terracotta-500);
+    --accent-text: var(--palette-terracotta-600);
+    --accent-bg: var(--palette-terracotta-100);
+    --accent-border: var(--palette-terracotta-200);
+
+    --action-primary-bg: var(--palette-slate-500);
+    --action-primary-hover: var(--palette-slate-600);
+    --action-primary-text: var(--palette-paper-50);
+
+    /* Semantic Status */
+    --status-ok: var(--palette-sage-500);
+    --status-ok-text: var(--palette-sage-700);
+    --status-ok-bg: var(--palette-sage-100);
+    --status-ok-border: var(--palette-sage-200);
+
+    --status-warn: var(--palette-ochre-500);
+    --status-warn-text: var(--palette-ochre-700);
+    --status-warn-bg: var(--palette-ochre-100);
+    --status-warn-border: var(--palette-ochre-200);
+
+    --status-bad: var(--palette-clay-500);
+    --status-bad-text: var(--palette-clay-700);
+    --status-bad-bg: var(--palette-clay-100);
+    --status-bad-border: var(--palette-clay-200);
+
+    --status-info: var(--palette-blue-500);
+    --status-info-text: var(--palette-blue-700);
+    --status-info-bg: var(--palette-blue-100);
+    --status-info-border: var(--palette-blue-200);
+
+    --status-mauve-text: var(--palette-mauve-700);
+    --status-mauve-bg: var(--palette-mauve-100);
+    --status-mauve-border: var(--palette-mauve-200);
+
+    /* Domain · Canvas Bubble Kinds */
+    --bubble-data: var(--palette-blue-500);
+    --bubble-data-bg: #e6ecf1;
+    --bubble-data-text: var(--palette-blue-700);
+
+    --bubble-process: var(--palette-sage-400);
+    --bubble-process-bg: #e6eee8;
+    --bubble-process-text: var(--palette-sage-700);
+
+    --bubble-model: var(--palette-mauve-500);
+    --bubble-model-bg: var(--palette-mauve-100);
+    --bubble-model-text: var(--palette-mauve-700);
+
+    --bubble-output: #d29a7a;
+    --bubble-output-bg: #f5e7de;
+    --bubble-output-text: var(--palette-terracotta-600);
+
+    --bubble-decision: #b8b2a7;
+    --bubble-decision-bg: #ebe8e3;
+    --bubble-decision-text: #625d55;
+
+    /* ----------------------------------------------------------------------
+       Typography
+       ---------------------------------------------------------------------- */
+    --font-sans: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    --font-serif: "Noto Serif TC", Georgia, serif;
+    --font-mono: ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-md: 13px;
+    --text-base: 14px;
+    --text-body: 15px;
+    --text-lg: 16px;
+    --text-xl: 18px;
+    --text-2xl: 22px;
+    --text-3xl: 28px;
+
+    --leading-tight: 1.25;
+    --leading-snug: 1.4;
+    --leading-normal: 1.55;
+    --leading-relaxed: 1.75;
+
+    /* ----------------------------------------------------------------------
+       Spacing Scale (4px base)
+       ---------------------------------------------------------------------- */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+
+    /* ----------------------------------------------------------------------
+       Radii
+       ---------------------------------------------------------------------- */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 14px;
+    --radius-2xl: 16px;
+    --radius-pill: 999px;
+
+    /* ----------------------------------------------------------------------
+       Elevation Shadows (Warm Ink Tint)
+       ---------------------------------------------------------------------- */
+    --shadow-xs: 0 1px 3px rgba(107, 93, 74, 0.10);
+    --shadow-sm: 0 2px 8px rgba(107, 93, 74, 0.08);
+    --shadow-md: 0 4px 16px rgba(107, 93, 74, 0.12);
+    --shadow-lg: 0 12px 40px rgba(58, 54, 49, 0.20);
+    --shadow-focus: 0 0 0 2px var(--accent);
+
+    /* ----------------------------------------------------------------------
+       Z-Index Scale
+       ---------------------------------------------------------------------- */
+    --z-sticky: 2;
+    --z-overlay: 40;
+    --z-modal: 50;
+    --z-menu: 60;
+    --z-popover: 70;
+    --z-tooltip: 80;
+
+    /* ----------------------------------------------------------------------
+       Motion
+       ---------------------------------------------------------------------- */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --dur-fast: 120ms;
+    --dur-normal: 180ms;
+
+    /* ----------------------------------------------------------------------
+       Legacy Aliases (100% backward compatibility with existing CSS)
+       ---------------------------------------------------------------------- */
+    --bg: var(--surface-canvas);
+    --p1: var(--surface-raised);
+    --p2: var(--surface-subtle);
+    --ln: var(--border-subtle);
+    --ln2: var(--border-default);
+    --ink: var(--text-primary);
+    --mute: var(--text-secondary);
+    --dim: var(--text-muted);
+    --acc: var(--accent);
+    --btn: var(--action-primary-bg);
+    --data: var(--bubble-data);
+    --dataF: var(--bubble-data-bg);
+    --dataT: var(--bubble-data-text);
+    --process: var(--bubble-process);
+    --processF: var(--bubble-process-bg);
+    --processT: var(--bubble-process-text);
+    --model: var(--bubble-model);
+    --modelF: var(--bubble-model-bg);
+    --modelT: var(--bubble-model-text);
+    --output: var(--bubble-output);
+    --outputF: var(--bubble-output-bg);
+    --outputT: var(--bubble-output-text);
+    --decision: var(--bubble-decision);
+    --decisionF: var(--bubble-decision-bg);
+    --decisionT: var(--bubble-decision-text);
+    --ok: var(--status-ok);
+    --warn: var(--status-warn);
+    --bad: var(--status-bad);
+  }
+}

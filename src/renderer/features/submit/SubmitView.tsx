@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, Callout, Card, Field, SectionHeader, Textarea } from '../../ui/index.ts';
 
 export interface JournalEvidence {
   title: string;
@@ -54,35 +55,34 @@ export function SubmitView({
 }: SubmitViewProps) {
   return (
     <div className="sw2">
-      <div className="shh">
-        <h1>投稿</h1>
-        <span className="hint">依這個專案的內容推薦 SSCI／SCIE 期刊，再找目標期刊裡值得引用的相關文章。</span>
-      </div>
+      <SectionHeader
+        level="page"
+        title="投稿"
+        description="依這個專案的內容推薦 SSCI／SCIE 期刊，再找目標期刊裡值得引用的相關文章。"
+      />
 
       {targetName && (
-        <div
-          className="warnbox"
-          style={{ background: '#eef4ef', color: '#3f5a48', borderColor: '#bcd3c2' }}
-        >
+        <Callout tone="success" style={{ marginBottom: 14 }}>
           目標期刊：<b>{targetName}</b>　你的文獻庫目前引用這本期刊 <b>{targetCitedCount}</b> 篇。
           按「找這本期刊的相關文章」，Claude 會找值得引用的文章，並建議放在哪個泡泡。
-        </div>
+        </Callout>
       )}
 
       <div className="shadd" style={{ paddingTop: 14 }}>
-        <label htmlFor="sNote" style={{ marginTop: 0 }}>偏好（可留空）</label>
-        <textarea
-          id="sNote"
-          rows={2}
-          placeholder="例：希望審稿快一點、偏好 Q1、可以接受開放取用的版面費"
-          defaultValue={note}
-        />
+        <Field label="偏好（可留空）" htmlFor="sNote" compact>
+          <Textarea
+            id="sNote"
+            rows={2}
+            placeholder="例：希望審稿快一點、偏好 Q1、可以接受開放取用的版面費"
+            defaultValue={note}
+          />
+        </Field>
         <div className="row" style={{ marginTop: 10 }}>
-          <button className="pri" id="sGo" disabled={!hasClaude}>
+          <Button variant="primary" id="sGo" disabled={!hasClaude}>
             {journals.length > 0 ? '重新推薦期刊' : '請 Claude 推薦期刊'}
-          </button>
-          <button id="sCopy">複製請求，貼給 Claude</button>
-          <button id="sPaste">貼上 Claude 結果</button>
+          </Button>
+          <Button id="sCopy">複製請求，貼給 Claude</Button>
+          <Button id="sPaste">貼上 Claude 結果</Button>
         </div>
         <p className="hint" style={{ margin: '8px 0 0' }}>
           {hasClaude
@@ -118,7 +118,11 @@ export function SubmitView({
             const source = safeURL(j.source);
 
             return (
-              <article key={j.name + '-' + i} className={'jcard' + (isTarget ? ' tgt' : '')}>
+              <Card
+                key={j.name + '-' + i}
+                className={'jcard' + (isTarget ? ' tgt' : '')}
+                highlighted={isTarget}
+              >
                 <h3>
                   {j.name}
                   {j.abbr && (
@@ -126,23 +130,23 @@ export function SubmitView({
                       {j.abbr}
                     </span>
                   )}
-                  {isTarget && <span className="jbadge tg">目標期刊</span>}
+                  {isTarget && <Badge tone="accent-solid">目標期刊</Badge>}
                 </h3>
                 <div className="jm">{metaLine}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                  {j.index && <span className="jbadge ix">{j.index}</span>}
+                  {j.index && <Badge tone="info">{j.index}</Badge>}
                   {j.quartile && (
-                    <span className={'jbadge' + (/q1/i.test(j.quartile) ? ' q1' : '')}>
+                    <Badge tone={/q1/i.test(j.quartile) ? 'success' : 'outline'}>
                       {j.quartile}
-                    </span>
+                    </Badge>
                   )}
                   {j.jif && (
-                    <span className="jbadge">
+                    <Badge tone="outline">
                       IF {j.jif}{j.jifYear ? `（${j.jifYear}）` : ''}
-                    </span>
+                    </Badge>
                   )}
-                  {j.verified === false && <span className="jbadge uv">部分資料待確認</span>}
-                  {cites > 0 && <span className="jbadge">你已引用 {cites} 篇</span>}
+                  {j.verified === false && <Badge tone="warn">部分資料待確認</Badge>}
+                  {cites > 0 && <Badge tone="outline">你已引用 {cites} 篇</Badge>}
                 </div>
                 {j.scopeFit && <p style={{ fontSize: 14, margin: '10px 0 0' }}>{j.scopeFit}</p>}
                 <dl className="jgrid">
@@ -176,11 +180,11 @@ export function SubmitView({
                 <div className="row" style={{ marginTop: 12 }}>
                   {isTarget ? (
                     <>
-                      <button className="pri" data-jart={i}>找這本期刊的相關文章</button>
-                      <button className="ghost" data-junset="1">取消目標</button>
+                      <Button variant="primary" size="sm" data-jart={i}>找這本期刊的相關文章</Button>
+                      <Button variant="ghost" size="sm" data-junset="1">取消目標</Button>
                     </>
                   ) : (
-                    <button className="pri" data-jset={i}>設為目標期刊</button>
+                    <Button variant="primary" size="sm" data-jset={i}>設為目標期刊</Button>
                   )}
                   {homepage && (
                     <a className="hint" href={homepage} target="_blank" rel="noopener" style={{ alignSelf: 'center' }}>
@@ -196,9 +200,9 @@ export function SubmitView({
                     </a>
                   )}
                   <span style={{ flex: 1 }} />
-                  <button className="ghost" data-jdel={i}>移除</button>
+                  <Button variant="ghost" size="sm" data-jdel={i}>移除</Button>
                 </div>
-              </article>
+              </Card>
             );
           })}
         </>

@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, Card, EmptyState, Icon, ProgressBar } from '../../ui/index.ts';
 
 export interface ProjectStats {
   tabs: number;
@@ -50,42 +51,21 @@ export interface TrashSectionProps {
   formatWhen: (ts: number) => string;
 }
 
-function PaperIcon() {
-  return (
-    <svg
-      className="ic"
-      width={15}
-      height={15}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3v5h5" />
-      <path d="M9 13h6M9 17h4" />
-    </svg>
-  );
-}
-
 export function ProjectGrid({ projects, stats, backup, local, formatWhen }: ProjectGridProps) {
   if (!projects.length) {
     return (
-      <div className="hempty">
-        <h2>開始你的第一個論文專案</h2>
-        <p>
-          每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。建立專案後，也可以在專案裡匯入 draw.io
-          流程圖或 md 文件。
-        </p>
-        <div className="act">
-          <button className="pri" id="e-new">建立新專案</button>
-          <button id="e-imp">從備份還原</button>
-          <button id="e-sample">載入範例</button>
-        </div>
-      </div>
+      <EmptyState
+        variant="boxed"
+        title="開始你的第一個論文專案"
+        description="每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。建立專案後，也可以在專案裡匯入 draw.io 流程圖或 md 文件。"
+        actions={
+          <>
+            <Button variant="primary" id="e-new">建立新專案</Button>
+            <Button id="e-imp">從備份還原</Button>
+            <Button id="e-sample">載入範例</Button>
+          </>
+        }
+      />
     );
   }
 
@@ -112,9 +92,11 @@ export function ProjectGrid({ projects, stats, backup, local, formatWhen }: Proj
         const lastEdit = p.updatedAt || p.createdAt || 0;
 
         return (
-          <article
+          <Card
             key={p.id}
             className="pc"
+            padding="lg"
+            interactive
             tabIndex={0}
             data-open={p.id}
             aria-label={'打開 ' + title}
@@ -143,37 +125,35 @@ export function ProjectGrid({ projects, stats, backup, local, formatWhen }: Proj
               <span><b>{s.refs}</b> 篇文獻</span>
             </div>
             {local && (
-              <button
-                className="ghost"
+              <Button
+                variant="ghost"
+                size="sm"
                 data-shelf={p.id}
-                style={{
-                  alignSelf: 'flex-start',
-                  minHeight: 30,
-                  padding: '2px 10px',
-                  fontSize: 13,
-                  display: 'inline-flex',
-                  gap: 6,
-                  alignItems: 'center',
-                }}
+                style={{ alignSelf: 'flex-start' }}
               >
-                <PaperIcon />
+                <Icon name="paper" size={15} />
                 {s.papers ? `論文 ${s.papers} 篇 · 已讀 ${s.read || 0}` : '加入論文 PDF'}
-              </button>
+              </Button>
             )}
-            <div
-              className="prog"
+            <ProgressBar
+              size="md"
               role="img"
               aria-label={`已完成 ${done} 節，可以寫了 ${ready} 節，規劃中 ${plan} 節`}
-            >
-              <i className="pd" style={{ width: `${(done / tot) * 100}%` }} />
-              <i className="pr" style={{ width: `${(ready / tot) * 100}%` }} />
-            </div>
+              segments={[
+                { value: (done / tot) * 100, tone: 'ok' },
+                { value: (ready / tot) * 100, tone: 'warn' },
+              ]}
+            />
             <div className="pl">
               <span><i className="k" style={{ background: 'var(--ok)' }} />已完成 {done}</span>
               <span><i className="k" style={{ background: '#c9b27a' }} />可以寫了 {ready}</span>
               <span><i className="k" style={{ background: 'var(--ln2)' }} />規劃中 {plan}</span>
             </div>
-            {!!s.todo && <span className="todo-b">待辦 {s.todo} 項</span>}
+            {!!s.todo && (
+              <Badge tone="accent" style={{ alignSelf: 'flex-start' }}>
+                待辦 {s.todo} 項
+              </Badge>
+            )}
             <div className="pf">
               <span>最後編輯：{formatWhen(lastEdit) || '—'}</span>
               {!bkOn ? (
@@ -184,10 +164,10 @@ export function ProjectGrid({ projects, stats, backup, local, formatWhen }: Proj
                 <span className="bk no">尚未備份</span>
               )}
             </div>
-            <button className="pm" data-menu={p.id} aria-label="更多動作" title="更多動作">
+            <button type="button" className="pm" data-menu={p.id} aria-label="更多動作" title="更多動作">
               ⋯
             </button>
-          </article>
+          </Card>
         );
       })}
     </div>
@@ -212,7 +192,7 @@ export function TrashSection({ items, formatWhen }: TrashSectionProps) {
           <span className="hint">
             {formatWhen(t.deletedAt)}刪除 · 還剩 {Math.max(0, Math.ceil((t.expiresAt - now) / 864e5))} 天
           </span>
-          <button data-untrash={t.id}>救回</button>
+          <Button size="sm" data-untrash={t.id}>救回</Button>
         </div>
       ))}
     </div>

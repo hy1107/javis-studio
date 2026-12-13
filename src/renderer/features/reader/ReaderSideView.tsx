@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Button, ProgressBar, Select, Textarea } from '../../ui/index.ts';
 
 export interface ReaderProgressProps {
   pages: number;
@@ -87,37 +88,40 @@ export function ReaderProgressBar({
   return (
     <>
       <span>{pages} 頁</span>
-      <span className="bar">
-        <i style={{ width: `${state === 'none' && !doneCount ? 0 : progressPct}%` }} />
-      </span>
-      <span>{transLabel}</span>
+      <ProgressBar
+        value={state === 'none' && !doneCount ? 0 : progressPct}
+        label={transLabel}
+        style={{ width: 240 }}
+      />
       {state === 'running' ? (
-        <button data-tp="pause">暫停翻譯</button>
+        <Button size="xs" data-tp="pause">暫停翻譯</Button>
       ) : state === 'error' ? (
         <>
           <span>{errorText}</span>
-          <button data-tp="start">再試一次</button>
+          <Button size="xs" data-tp="start">再試一次</Button>
         </>
       ) : state === 'none' || doneCount < targetCount ? (
         hasFailed ? (
-          <button data-tp="retry">重試失敗的頁面</button>
+          <Button size="xs" data-tp="retry">重試失敗的頁面</Button>
         ) : (
-          <button data-tp="start">{doneCount && state !== 'none' ? '繼續翻譯' : '開始翻譯'}</button>
+          <Button size="xs" data-tp="start">{doneCount && state !== 'none' ? '繼續翻譯' : '開始翻譯'}</Button>
         )
       ) : null}
       {state !== 'running' && (
         <>
           <span>範圍</span>
-          <select
+          <Select
             id="rdRange"
+            selectSize="sm"
+            autoWidth
             aria-label="翻譯範圍"
-            style={{ width: 'auto', minHeight: 28, padding: '1px 6px', fontSize: 12 }}
+            style={{ minHeight: 28, padding: '1px 6px', fontSize: 12 }}
             defaultValue={rangeMode}
           >
             <option value="all">全文</option>
             <option value="body">正文（到參考文獻為止）</option>
             <option value="pages">{rangeMode === 'pages' ? `第 ${rangePages} 頁` : '指定頁…'}</option>
-          </select>
+          </Select>
         </>
       )}
     </>
@@ -234,7 +238,8 @@ export function ReaderSideView(props: ReaderSideProps) {
                           <div className="q">「{h.text}」</div>
                         )
                       )}
-                      <textarea
+                      <Textarea
+                        textareaSize="sm"
                         data-nt={h.id}
                         rows={2}
                         placeholder={isPn ? '這一頁的筆記' : '筆記'}
@@ -294,8 +299,9 @@ export function ReaderSideView(props: ReaderSideProps) {
             <button id="qx" aria-label="移除引用">×</button>
           </div>
         )}
-        <textarea
+        <Textarea
           id="askIn"
+          textareaSize="sm"
           placeholder={
             props.quote
               ? '針對這段想問什麼？例：這個公式在算什麼？'
