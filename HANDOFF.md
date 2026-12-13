@@ -1,6 +1,6 @@
 # Javis Studio 2.0.0-beta.1 交接紀錄
 
-2026-12-13 · 分支 `feat/v2-typescript` · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
+2026-12-13 · 分支 `feat/design-system` · 已完成 Morandi Paper 設計系統、核心 React UI 組件庫、互動式組件展示頁與既有 React 頁面套用
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
 
@@ -38,6 +38,13 @@
   - `reader/ReaderSideView.tsx`（PDF 閱讀器翻譯進度列、原文 PDF 預覽列、筆記清單與 AI 問答側欄）
 - **階段 5（IPC 邊界）**：`src/preload/index.ts`、`src/main/ipc.ts` 與 `web/client/projects.mjs` 已新增 `chooseNlm` 原生資料夾選擇 IPC 橋接（沿用同源與 `mainFrame` 檢查），保留瀏覽器與 PDF 串流所需 HTTP 路由。
 
+### 設計系統與共用 UI 組件庫（`feat/design-system`）
+
+- **CSS Design Tokens 與基礎樣式**：新增 `web/styles/tokens.css`（`@layer tokens, base, components;`，系統化莫蘭迪暖紙色盤、語意色、字體、間距、圓角、陰影與 Z-Index，完整保留既有變數別名）與 `web/styles/components.css`，並由 `web/index.html` 載入。
+- **核心 React UI 組件庫**：新增 `src/renderer/ui/`（`Button`、`Badge`、`Card`、`ProgressBar`、`SectionHeader`、`EmptyState`、`SegmentedControl`、`Callout`、`Icon`、`cx`）。
+- **互動式組件展示頁（Playground）**：新增 `src/renderer/features/design-system/DesignSystemView.tsx`，可由「設定 → 開啟組件展示頁」、URL `?ds=1` / `#design-system` 或 `window.openDesignSystem()` 開啟，支援點擊色票複製 CSS Token 與互動預覽全部組件。
+- **既有視圖全面套用**：重構 `ProjectGrid`、`HomeSections`、`PaperShelfView`、`SubmitView`、`ManuscriptsView`、`IdeasView`、`TeachingView`、`WeekStripView`、`ReaderSideView` 與 `CanvasToolbar` 套用設計系統組件，並附設計規範文件 `docs/design-system.md` 與單元測試 `tests/design-system.test.mjs`。
+
 ### P1 · 階段 6，桌面 E2E 驗收擴充
 
 - `e2e/desktop.spec.ts` 已擴充涵蓋：PDF 上傳／閱讀狀態／劃線註記、書櫃新增與引用、教學課程與教材檔案上傳、React 稿件建立與版本儲存、React 點子看板與詳情頁、備份快照、垃圾桶刪除與 React UI 救回、以及重啟 Electron 後資料完整讀回。
@@ -65,8 +72,8 @@ npm run package:win
 
 本輪驗證結果：
 - `npm run typecheck`：0 錯誤（涵蓋 `main.ts`、`src/**/*.ts(x)`、`e2e/**/*.ts` 與設定檔）
-- `npm test`：**74/74 單元與整合測試通過**
-- `npm run build`：Renderer + Electron Main（`out/main/index.js` 172.56 kB）/ Preload 建置成功
+- `npm test`：**76/76 單元與整合測試通過**（含 `tests/design-system.test.mjs`）
+- `npm run build`：Renderer + Electron Main / Preload 建置成功
 - `npx playwright test`：**2/2 Electron 桌面 E2E 測試通過（0 pageerror）**
 
 本機安裝包與 SHA256SUMS.txt 在 `release/`，未納入 Git。Apple Silicon Mac 可用下列指令驗證打包版：
