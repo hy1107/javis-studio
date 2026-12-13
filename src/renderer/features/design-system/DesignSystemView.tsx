@@ -6,11 +6,16 @@ import {
   Button,
   Callout,
   Card,
+  Checkbox,
   EmptyState,
+  Field,
   Icon,
+  Input,
   ProgressBar,
   SectionHeader,
   SegmentedControl,
+  Select,
+  Textarea,
   type BadgeTone,
   type IconName,
 } from '../../ui/index.ts';
@@ -104,6 +109,9 @@ const ALL_ICONS: IconName[] = [
 export function DesignSystemView({ onClose }: DesignSystemViewProps) {
   const [segMode, setSegMode] = useState<'all' | 'reading' | 'done'>('reading');
   const [pillMode, setPillMode] = useState<'research' | 'teach'>('research');
+  const [sampleTitle, setSampleTitle] = useState('Attention-Guided Session Recommendation');
+  const [sampleStage, setSampleStage] = useState('reading');
+  const [sampleChecked, setSampleChecked] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -273,7 +281,75 @@ export function DesignSystemView({ onClose }: DesignSystemViewProps) {
           </div>
         </section>
 
-        {/* 6. Cards & Progress */}
+        {/* 6. Form Controls */}
+        <section className="ds-pg-section">
+          <SectionHeader
+            level="section"
+            title="表單輸入（Field, Input, Select, Textarea, Checkbox）"
+            description="統一欄位標籤、輸入框尺寸、等寬公式輸入、下拉選單、勾選框與錯誤提示狀態。"
+          />
+          <Card padding="md" style={{ display: 'grid', gap: 14 }}>
+            <div className="grid2">
+              <Field label="研究題目" htmlFor="pg-title" required hint="支援即時輸入與必填標示">
+                <Input
+                  id="pg-title"
+                  value={sampleTitle}
+                  onChange={e => setSampleTitle(e.target.value)}
+                  placeholder="輸入論文或點子標題"
+                />
+              </Field>
+              <Field label="閱讀狀態" htmlFor="pg-stage" hint="提供 options 陣列或自訂 children">
+                <Select
+                  id="pg-stage"
+                  value={sampleStage}
+                  onChange={e => setSampleStage(e.target.value)}
+                  options={[
+                    { value: 'unread', label: '未讀' },
+                    { value: 'reading', label: '閱讀中' },
+                    { value: 'read', label: '已讀' },
+                  ]}
+                />
+              </Field>
+            </div>
+            <div className="grid2">
+              <Field label="工具列搜尋與小型篩選" htmlFor="pg-search" compact>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Input id="pg-search" type="search" inputSize="sm" placeholder="搜尋標題、作者…" style={{ flex: 1, minWidth: 160 }} />
+                  <Select
+                    aria-label="排序"
+                    selectSize="sm"
+                    autoWidth
+                    defaultValue="opened"
+                    options={[
+                      { value: 'opened', label: '最近打開' },
+                      { value: 'added', label: '最近加入' },
+                    ]}
+                  />
+                </div>
+              </Field>
+              <Field label="驗證錯誤範例" htmlFor="pg-err" compact error="請輸入有效的 DOI 或網址">
+                <Input id="pg-err" invalid defaultValue="not-a-valid-url" />
+              </Field>
+            </div>
+            <Field label="公式（LaTeX 等寬輸入）" htmlFor="pg-fx" compact>
+              <Textarea
+                id="pg-fx"
+                mono
+                rows={2}
+                defaultValue="\\hat{y}_{u,i} = \\sigma(e_u^\\top e_i + b_i)"
+              />
+            </Field>
+            <Checkbox
+              compact
+              checked={sampleChecked}
+              onChange={e => setSampleChecked(e.target.checked)}
+              label="同時包含在寫作指令中"
+              description="勾選後會將此段備註附帶至匯出的 LLM 提示詞。"
+            />
+          </Card>
+        </section>
+
+        {/* 7. Cards & Progress */}
         <section className="ds-pg-section">
           <SectionHeader
             level="section"
