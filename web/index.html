@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1520,32 +1520,26 @@ async function goHome(){closeMenu();if(!await flush())return;view='canvas';if(su
 async function refreshHome(){if(!store)return;if(LOCAL){try{homePapers=await apiJ('GET','/api/papers')}catch(_){homePapers=[]}try{msDue=await apiJ('GET','/api/ms-due')}catch(_){msDue=[]}await loadSkills();await loadBooks()}try{const list=await apiJ('GET','/api/projects?stats=1');homeStats={};list.forEach(p=>{homeStats[p.id]=p.stats;delete p.stats});projects=list}catch(_){}
  try{homeBk=await apiJ('GET','/api/backup')}catch(_){homeBk=null}try{homeTrash=await apiJ('GET','/api/trash')}catch(_){homeTrash=[]}
  if(!P&&!opening)renderHome()}
-function cardHTML(p){const s=homeStats[p.id]||{tabs:(p.tabs||[]).length,nodes:0,refs:0,todo:0,status:{plan:(p.tabs||[]).length,ready:0,done:0}},st=s.status||{plan:0,ready:0,done:0},tot=Math.max(1,st.plan+st.ready+st.done);
- const bp=homeBk&&homeBk.projects&&homeBk.projects[p.id],bkOn=homeBk&&homeBk.enabled&&homeBk.dir;
- const bkT=!bkOn?'<span class="bk no">未開啟自動備份</span>':bp&&bp.last?`<span class="bk">備份：${esc(fmtWhen(bp.last))}</span>`:'<span class="bk no">尚未備份</span>';
- return`<article class="pc" tabindex="0" data-open="${esc(p.id)}" aria-label="打開 ${esc(p.name||'未命名專案')}">
- <h2>${esc(p.name||'未命名專案')}</h2>${p.topic?`<p class="tp">${esc(p.topic)}</p>`:''}
- ${p.nlm?`<a class="pslide nlc" href="${esc(p.nlm)}" target="_blank" rel="noopener">NotebookLM ↗</a>`:''}${p.slideLink&&p.slideLink.u?`<a class="pslide" href="${esc(p.slideLink.u)}" target="_blank" rel="noopener" title="${esc(p.slideLink.t||'')}">📊 進度簡報${p.slideLink.date?'・'+esc(p.slideLink.date):''} ↗</a>`:''}<div class="ct"><span><b>${s.tabs}</b> 個頁籤</span><span><b>${s.nodes}</b> 個泡泡</span><span><b>${s.refs}</b> 篇文獻</span></div>${LOCAL?`<button class="ghost" data-shelf="${esc(p.id)}" style="align-self:flex-start;min-height:30px;padding:2px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>${s.papers?`論文 ${s.papers} 篇 · 已讀 ${s.read||0}`:'加入論文 PDF'}</button>`:''}
- <div class="prog" role="img" aria-label="已完成 ${st.done} 節，可以寫了 ${st.ready} 節，規劃中 ${st.plan} 節"><i class="pd" style="width:${st.done/tot*100}%"></i><i class="pr" style="width:${st.ready/tot*100}%"></i></div>
- <div class="pl"><span><i class="k" style="background:var(--ok)"></i>已完成 ${st.done}</span><span><i class="k" style="background:#c9b27a"></i>可以寫了 ${st.ready}</span><span><i class="k" style="background:var(--ln2)"></i>規劃中 ${st.plan}</span></div>
- ${s.todo?`<span class="todo-b">待辦 ${s.todo} 項</span>`:''}
- <div class="pf"><span>最後編輯：${esc(fmtWhen(pTime(p))||'—')}</span>${bkT}</div>
- <button class="pm" data-menu="${esc(p.id)}" aria-label="更多動作" title="更多動作">⋯</button></article>`}
-function renderHome(){const el=$('#home');if(!store){el.innerHTML='<div class="hw"><div class="hempty"><h2>連線中…</h2></div></div>';return}
- if(LOCAL&&homeMode==='home'){if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML=`<div class="hw hdash">${weekStripHTML()}</div>`;return}
- if(LOCAL&&homeMode==='teach'){if(!TD){el.innerHTML=teachHTML();loadTeach().then(()=>{if(!P)renderHome()});return}const y=scrollY;el.innerHTML=teachHTML();el.querySelectorAll('.ttab textarea').forEach(tAuto);window.scrollTo(0,y);return}
+const renderHomeProjectGrid = createHomeProjectGridRenderer();
+const renderHomeTrash = createHomeTrashRenderer();
+function renderHome(){const el=$('#home');if(!store){renderHomeProjectGrid(null,null);renderHomeTrash(null,null);el.innerHTML='<div class="hw"><div class="hempty"><h2>連線中…</h2></div></div>';return}
+ if(LOCAL&&homeMode==='home'){renderHomeProjectGrid(null,null);renderHomeTrash(null,null);if(!TD){el.innerHTML='<div class="hw"><div class="hempty"><h2>載入中…</h2></div></div>';loadTeach().then(()=>{if(!P)renderHome()});return}el.innerHTML=`<div class="hw hdash">${weekStripHTML()}</div>`;return}
+ if(LOCAL&&homeMode==='teach'){renderHomeProjectGrid(null,null);renderHomeTrash(null,null);if(!TD){el.innerHTML=teachHTML();loadTeach().then(()=>{if(!P)renderHome()});return}const y=scrollY;el.innerHTML=teachHTML();el.querySelectorAll('.ttab textarea').forEach(tAuto);window.scrollTo(0,y);return}
  if(LOCAL){if(!ID){loadIdeas().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}if(!TD){loadTeach().then(()=>{if(!P&&homeMode!=='teach')renderHome()})}
-  if(IV.open&&ID){const h=homeIdeaPage();if(h){el.innerHTML=h;el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}}}
+  if(IV.open&&ID){const h=homeIdeaPage();if(h){renderHomeProjectGrid(null,null);renderHomeTrash(null,null);el.innerHTML=h;el.querySelectorAll('.idp textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(400,t.scrollHeight+2)+'px'});return}}}
  const k=hSortKey(),list=[...projects].filter(p=>!hid(p)).sort(k==='name'?(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'zh-Hant'):k==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):(a,b)=>pTime(b)-pTime(a));
  const bkOn=homeBk&&homeBk.enabled&&homeBk.dir,st=claudeSt;
+ renderHomeProjectGrid(null,null);renderHomeTrash(null,null);
  el.innerHTML=`<div class="hw">${LOCAL?ideasHTML():''}<div class="hh${LOCAL?' hh3':''}"><h1>我的論文專案</h1>${list.length>1?`<label class="hint" for="hSort" style="margin:0">排序</label><select id="hSort"><option value="edit"${k==='edit'?' selected':''}>最近編輯</option><option value="new"${k==='new'?' selected':''}>最近建立</option><option value="name"${k==='name'?' selected':''}>名稱</option></select>`:''}</div>
- ${list.length?`<div class="pgrid">${list.map(cardHTML).join('')}</div>`:`<div class="hempty"><h2>開始你的第一個論文專案</h2><p>每個專案底下可以分章節頁籤，每個頁籤是一張泡泡流程圖。建立專案後，也可以在專案裡匯入 draw.io 流程圖或 md 文件。</p><div class="act"><button class="pri" id="e-new">建立新專案</button><button id="e-imp">從備份還原</button><button id="e-sample">載入範例</button></div></div>`}
+ <div id="homeGridMount"></div>
  ${LOCAL?homePapersHTML():''}
  ${LOCAL?homeBooksHTML():''}
  ${LOCAL?homeSkillsHTML():''}
- ${homeTrash.length?`<div class="hsec"><h3>最近刪除（${homeTrash.length}）</h3><p class="hint" style="margin:-4px 0 6px">刪除的專案會保留 30 天，之後自動清掉。</p>${homeTrash.map(t=>`<div class="trow"><span class="n">${esc(t.name)}<span class="hint">　${t.nodes} 個泡泡 · ${t.refs} 篇文獻</span></span><span class="hint">${esc(fmtWhen(t.deletedAt))}刪除 · 還剩 ${Math.max(0,Math.ceil((t.expiresAt-Date.now())/864e5))} 天</span><button data-untrash="${esc(t.id)}">救回</button></div>`).join('')}</div>`:''}
+ <div id="homeTrashMount"></div>
  <div class="hstat"><span>自動備份：${bkOn?(homeBk.lastError?'<b style="color:var(--bad)">上次失敗</b>':`已開啟，上次檢查 ${esc(fmtAgo(homeBk.last))}`):'<b style="color:var(--warn)">未開啟</b>'}<button id="hBk">${bkOn?'設定':'開啟'}</button></span>
  <span>Claude Code：${st?(st.found?'已連上':'<b style="color:var(--warn)">沒有找到</b>'):'偵測中…'}</span></div></div>`;
+ renderHomeProjectGrid($('#homeGridMount'),{projects:list,stats:homeStats,backup:homeBk,local:LOCAL,formatWhen:fmtWhen});
+ renderHomeTrash($('#homeTrashMount'),{items:homeTrash,formatWhen:fmtWhen});
  const a=$('#e-new'),b=$('#e-sample'),c=$('#e-imp');a&&(a.onclick=()=>projForm(null));b&&(b.onclick=makeSample);c&&(c.onclick=openImport);
  const so=$('#hSort');so&&(so.onchange=e=>{try{localStorage.setItem('pj-home-sort',e.target.value)}catch(_){}renderHome()});bindHomePapers();if(LOCAL)bindHomeBooks();$('#hBk').onclick=()=>openSettings()}
 $('#home').addEventListener('click',async e=>{if(e.target.closest('a[target=_blank]'))return;const m=e.target.closest('[data-menu]');if(m){e.stopPropagation();return openMenu(m.dataset.menu,m)}

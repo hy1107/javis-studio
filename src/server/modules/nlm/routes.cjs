@@ -354,6 +354,18 @@ function createNlmHandler(deps) {
       return true;
     }
     if (m === 'POST' && p[2] === 'choose') {
+      /** @type {Record<string, unknown>} */
+      let body = {};
+      try {
+        const parsed = await readBody(req);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+      } catch { /* 沒有內容 */ }
+      if (typeof body.dir === 'string' && body.dir.trim()) {
+        conf.nlmDir = body.dir.trim();
+        saveConf();
+        sendJSON(res, { dir: nlmRoot(), custom: !!conf.nlmDir });
+        return true;
+      }
       if (!chooseDirectory) { err(res, 400, '只有桌面版可以選資料夾'); return true; }
       const r = await chooseDirectory(nlmRoot());
       if (!r.canceled && r.filePaths[0]) {

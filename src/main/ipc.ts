@@ -18,11 +18,18 @@ export function registerDesktopActions(port: number, data: string) {
         if (error) throw new Error(error)
         return { ok: true }
       }
-      case 'backup':
+      case 'backup': {
         const result = await dialog.showOpenDialog(win, {
           title: '選擇備份資料夾', properties: ['openDirectory', 'createDirectory'], buttonLabel: '備份到這裡'
         })
         return result.canceled ? { canceled: true } : { path: result.filePaths[0] }
+      }
+      case 'nlm': {
+        const result = await dialog.showOpenDialog(win, {
+          title: '選擇 NotebookLM 素材包要存的資料夾', properties: ['openDirectory', 'createDirectory'], buttonLabel: '存到這裡'
+        })
+        return result.canceled ? { canceled: true } : { path: result.filePaths[0] }
+      }
       default:
         throw new Error('不支援的操作')
     }

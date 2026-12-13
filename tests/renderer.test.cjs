@@ -88,5 +88,45 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   await waitUntil(() => count() === 1 && !find('[data-tool="undo"]').disabled);
   find('[data-tool="undo"]').click();
   await waitUntil(() => count() === 0 && find('[data-tool="undo"]').disabled);
+  // 回到首頁，確認 React ProjectGrid 正確渲染專案卡片
+  find('#homeBtn').click();
+  await waitUntil(() => find('[data-hm="research"]'));
+  find('[data-hm="research"]').click();
+  await waitUntil(() => find(`.pc[data-open="${project.id}"]`) && find('.hstat'));
+  assert.match(find(`.pc[data-open="${project.id}"] h2`).textContent, /畫布測試/);
+  await delay(100);
   assert.deepEqual(errors, []);
+});
+
+test('apiJ 在桌面模式下透過 window.javis IPC 橋接 info、reveal、chooseBackup 與 chooseNlm', async t => {
+  const { apiJ } = await import('../web/client/projects.mjs');
+  const prevJavis = globalThis.javis;
+  const prevFetch = globalThis.fetch;
+  t.after(() => {
+    if (prevJavis === undefined) delete globalThis.javis;
+    else globalThis.javis = prevJavis;
+    globalThis.fetch = prevFetch;
+  });
+
+  const calls = [];
+  globalThis.javis = {
+    info: async () => { calls.push('info'); return { app: 'desktop', dataDir: '/data', canReveal: true }; },
+    reveal: async () => { calls.push('reveal'); return { ok: true }; },
+    chooseBackup: async () => { calls.push('backup'); return { path: '/bk' }; },
+    chooseNlm: async () => { calls.push('nlm'); return { path: '/nlm-dir' }; },
+  };
+  let lastFetch;
+  globalThis.fetch = async (url, opts) => {
+    lastFetch = { url, opts };
+    return Response.json({ dir: '/nlm-dir', custom: true });
+  };
+
+  assert.equal((await apiJ('GET', '/api/info')).app, 'desktop');
+  assert.equal((await apiJ('POST', '/api/reveal')).ok, true);
+  assert.equal((await apiJ('POST', '/api/backup/choose')).path, '/bk');
+  const nlm = await apiJ('POST', '/api/nlm/choose');
+  assert.equal(nlm.dir, '/nlm-dir');
+  assert.deepEqual(calls, ['info', 'reveal', 'backup', 'nlm']);
+  assert.equal(lastFetch.url, '/api/nlm/choose');
+  assert.equal(JSON.parse(lastFetch.opts.body).dir, '/nlm-dir');
 });

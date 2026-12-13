@@ -4,6 +4,11 @@ export async function apiJ(method, url, body) {
     if (method === 'GET' && url === '/api/info') return desktop.info();
     if (method === 'POST' && url === '/api/reveal') return desktop.reveal();
     if (method === 'POST' && url === '/api/backup/choose') return desktop.chooseBackup();
+    if (method === 'POST' && url === '/api/nlm/choose' && desktop.chooseNlm) {
+      const picked = await desktop.chooseNlm();
+      if (picked?.canceled || !picked?.path) return apiJ('GET', '/api/nlm');
+      body = { dir: picked.path };
+    }
   }
   const response = await fetch(url, {
     method,
