@@ -88,12 +88,15 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   await waitUntil(() => count() === 1 && !find('[data-tool="undo"]').disabled);
   find('[data-tool="undo"]').click();
   await waitUntil(() => count() === 0 && find('[data-tool="undo"]').disabled);
-  // 回到首頁，確認 React ProjectGrid 正確渲染專案卡片
+  // 回到首頁，確認 React ProjectGrid 與 HomeSections（全部論文、書櫃、寫作 Skill）皆正確渲染
   find('#homeBtn').click();
   await waitUntil(() => find('[data-hm="research"]'));
   find('[data-hm="research"]').click();
-  await waitUntil(() => find(`.pc[data-open="${project.id}"]`) && find('.hstat'));
+  await waitUntil(() => find(`.pc[data-open="${project.id}"]`) && find('#bkSec') && find('#hsNew') && find('.hstat'));
   assert.match(find(`.pc[data-open="${project.id}"] h2`).textContent, /畫布測試/);
+  assert.match(find('#homeSectionsMount').textContent, /全部論文/);
+  assert.match(find('#homeSectionsMount').textContent, /書櫃/);
+  assert.match(find('#homeSectionsMount').textContent, /寫作 Skill/);
   await delay(100);
   assert.deepEqual(errors, []);
 });

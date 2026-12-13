@@ -36,3 +36,4 @@ export function mountToolbar(container: HTMLElement) {
 export { mountTabs } from '../projects/ProjectTabs';
 export { mountSaveStatus } from '../projects/SaveStatus';
 export { createHomeProjectGridRenderer, createHomeTrashRenderer } from '../home/ProjectGrid';
+export { createHomeSectionsRenderer } from '../home/HomeSections';
