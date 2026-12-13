@@ -1,5 +1,16 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, Card, Icon, ProgressBar, SectionHeader, type BadgeTone } from '../../ui/index.ts';
+
+const PAPER_STATUS_TONE: Record<string, BadgeTone> = {
+  reading: 'accent',
+  read: 'success',
+};
+
+const BOOK_SHELF_TONE: Record<string, BadgeTone> = {
+  reading: 'accent',
+  done: 'success',
+};
 
 export interface HomePaperItem {
   pid: string;
@@ -84,58 +95,42 @@ export interface HomeSectionsProps {
   };
 }
 
-function FolderIcon() {
-  return (
-    <svg
-      className="ic"
-      width={13}
-      height={13}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    </svg>
-  );
-}
-
 export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] }) {
   const { all, filtered, projects, query, projectFilter, statusFilter, sort, statusLabels, transLabel, truncate } = data;
   const hasInbox = all.some(x => x.inbox);
 
   return (
     <div className="hsec2">
-      <div className="hh2">
-        <h2>全部論文</h2>
-        <span className="cnt">{all.length} 篇</span>
-        {all.length > 0 && (
-          <>
-            <input id="hpQ" type="search" placeholder="搜尋標題、作者、key" defaultValue={query} />
-            <select id="hpProj" aria-label="專案" defaultValue={projectFilter}>
-              <option value="all">所有專案</option>
-              {hasInbox && <option value="inbox">未分專案</option>}
-              {projects.map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))}
-            </select>
-            <select id="hpSt" aria-label="閱讀狀態" defaultValue={statusFilter}>
-              <option value="all">全部狀態</option>
-              <option value="unread">未讀</option>
-              <option value="reading">閱讀中</option>
-              <option value="read">已讀</option>
-            </select>
-            <select id="hpSort" aria-label="排序" defaultValue={sort}>
-              <option value="opened">最近打開</option>
-              <option value="added">最近加入</option>
-              <option value="title">標題</option>
-            </select>
-          </>
-        )}
-      </div>
+      <SectionHeader
+        level="section"
+        title="全部論文"
+        count={`${all.length} 篇`}
+        actions={
+          all.length > 0 && (
+            <>
+              <input id="hpQ" type="search" placeholder="搜尋標題、作者、key" defaultValue={query} />
+              <select id="hpProj" aria-label="專案" defaultValue={projectFilter}>
+                <option value="all">所有專案</option>
+                {hasInbox && <option value="inbox">未分專案</option>}
+                {projects.map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+              <select id="hpSt" aria-label="閱讀狀態" defaultValue={statusFilter}>
+                <option value="all">全部狀態</option>
+                <option value="unread">未讀</option>
+                <option value="reading">閱讀中</option>
+                <option value="read">已讀</option>
+              </select>
+              <select id="hpSort" aria-label="排序" defaultValue={sort}>
+                <option value="opened">最近打開</option>
+                <option value="added">最近加入</option>
+                <option value="title">標題</option>
+              </select>
+            </>
+          )
+        }
+      />
       {all.length === 0 ? (
         <p className="hint">
           還沒有論文。按「＋ 加入論文」，可以放進某個專案，或先放在「未分專案」收集研究素材；也可以直接把 PDF 拖進視窗。
@@ -165,7 +160,7 @@ export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] 
                   >
                     {x.inbox ? '未分專案' : (
                       <>
-                        <FolderIcon />
+                        <Icon name="folder" size={13} />
                         {x.project}
                       </>
                     )}
@@ -173,8 +168,10 @@ export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] 
                 </div>
               </div>
               <div className="rt">
-                <span className={'rstat ' + x.status}>{statusLabels[x.status] || '未讀'}</span>
-                <span className="bar"><i style={{ width: `${pc}%` }} /></span>
+                <Badge tone={PAPER_STATUS_TONE[x.status] ?? 'outline'} className={'rstat ' + x.status}>
+                  {statusLabels[x.status] || '未讀'}
+                </Badge>
+                <ProgressBar value={pc} style={{ width: 140 }} />
                 <small>{transLabel(x)}</small>
               </div>
             </div>
@@ -193,31 +190,36 @@ export function HomeBooksSection({ data }: { data: HomeSectionsProps['books'] })
 
   return (
     <div className="hsec2" id="bkSec">
-      <div className="hh2">
-        <h2>書櫃</h2>
-        <span className="cnt">{all.length} 本</span>
-        {all.length > 0 && (
+      <SectionHeader
+        level="section"
+        title="書櫃"
+        count={`${all.length} 本`}
+        actions={
           <>
-            <input id="bkQ" type="search" placeholder="搜尋書名、作者" defaultValue={query} />
-            {lists.length > 0 && (
-              <select id="bkList" aria-label="書單" defaultValue={listFilter}>
-                <option value="all">所有書單</option>
-                {lists.map(l => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>
+            {all.length > 0 && (
+              <>
+                <input id="bkQ" type="search" placeholder="搜尋書名、作者" defaultValue={query} />
+                {lists.length > 0 && (
+                  <select id="bkList" aria-label="書單" defaultValue={listFilter}>
+                    <option value="all">所有書單</option>
+                    {lists.map(l => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
+                )}
+                <select id="bkSt" aria-label="狀態" defaultValue={statusFilter}>
+                  <option value="all">全部狀態</option>
+                  <option value="want">想讀</option>
+                  <option value="reading">在讀</option>
+                  <option value="done">讀完</option>
+                </select>
+              </>
             )}
-            <select id="bkSt" aria-label="狀態" defaultValue={statusFilter}>
-              <option value="all">全部狀態</option>
-              <option value="want">想讀</option>
-              <option value="reading">在讀</option>
-              <option value="done">讀完</option>
-            </select>
+            <Button variant="primary" size="sm" id="bkAdd">＋ 加入書</Button>
+            <input type="file" id="bkFile" accept="application/pdf,.pdf" multiple hidden />
           </>
-        )}
-        <button className="pri" id="bkAdd">＋ 加入書</button>
-        <input type="file" id="bkFile" accept="application/pdf,.pdf" multiple hidden />
-      </div>
+        }
+      />
       {all.length === 0 ? (
         <p className="hint">
           還沒有書。按「＋ 加入書」選 PDF 電子書，或把 PDF 拖到這裡。加入時只會讀出書名和章節目錄，不會翻譯，也不會用到 Claude 額度。
@@ -229,9 +231,9 @@ export function HomeBooksSection({ data }: { data: HomeSectionsProps['books'] })
             <div><b>{streakDays}</b><span>連續學習天數</span></div>
             <div><b>{dueCount}</b><span>今天要複習的概念卡</span></div>
             <div className="act">
-              <button className="pri" id="bkRev" disabled={!dueCount}>開始複習</button>
-              {totalCards > 0 && <button id="bkRevAll">全部卡片（{totalCards}）</button>}
-              <button id="bkClips">素材夾</button>
+              <Button variant="primary" id="bkRev" disabled={!dueCount}>開始複習</Button>
+              {totalCards > 0 && <Button id="bkRevAll">全部卡片（{totalCards}）</Button>}
+              <Button id="bkClips">素材夾</Button>
             </div>
           </div>
           <div className="bkgrid">
@@ -246,7 +248,7 @@ export function HomeBooksSection({ data }: { data: HomeSectionsProps['books'] })
                   ? `/api/projects/${booksProjectId}/papers/${encodeURIComponent(b.rid)}/thumb`
                   : undefined;
                 return (
-                  <div key={b.rid} className="bkcard" tabIndex={0} data-book={b.rid}>
+                  <Card as="div" key={b.rid} className="bkcard" interactive tabIndex={0} data-book={b.rid}>
                     <img
                       className="cv"
                       alt=""
@@ -257,20 +259,19 @@ export function HomeBooksSection({ data }: { data: HomeSectionsProps['books'] })
                       <h3>{b.title || '未命名的書'}</h3>
                       <div className="au">{[truncate(b.authors || '', 50), b.year].filter(Boolean).join(' · ')}</div>
                       <div className="tags">
-                        <span className={'bshelf s-' + sh}>{shelfLabels[sh] || sh}</span>
+                        <Badge tone={BOOK_SHELF_TONE[sh] ?? 'outline'} className={'bshelf s-' + sh}>
+                          {shelfLabels[sh] || sh}
+                        </Badge>
                         {(b.book?.lists || []).map(l => (
-                          <span key={l} className="lchip">{l}</span>
+                          <Badge key={l} tone="neutral">{l}</Badge>
                         ))}
                       </div>
-                      <div className="pr">
-                        <span className="bar"><i style={{ width: `${prog.pc}%` }} /></span>
-                        <span>{prog.txt}</span>
-                      </div>
+                      <ProgressBar value={prog.pc} label={prog.txt} />
                       {due > 0 && <div className="due">{due} 張概念卡待複習</div>}
                       {!b.hasPdf && <div className="due">這台電腦上沒有這本書的 PDF，點一下重新選擇檔案</div>}
                     </div>
-                    <button className="ghost bkm" data-bkmenu={b.rid} aria-label="更多動作" title="更多動作">⋯</button>
-                  </div>
+                    <Button variant="ghost" size="icon" className="bkm" data-bkmenu={b.rid} aria-label="更多動作" title="更多動作">⋯</Button>
+                  </Card>
                 );
               })
             )}
@@ -286,13 +287,18 @@ export function HomeSkillsSection({ data }: { data: HomeSectionsProps['skills'] 
   const { items, formatWhen } = data;
   return (
     <div className="hsec2">
-      <div className="hh2">
-        <h2>寫作 Skill</h2>
-        <span className="cnt">{items.length} 個・所有專案共用</span>
-        <button className="ghost" id="hsNew">＋ 新增</button>
-        <label className="btnlike" htmlFor="hsFile">上傳 .md／.skill／.zip</label>
-        <input id="hsFile" type="file" accept=".md,.markdown,.txt,.skill,.zip" multiple style={{ display: 'none' }} />
-      </div>
+      <SectionHeader
+        level="section"
+        title="寫作 Skill"
+        count={`${items.length} 個・所有專案共用`}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" id="hsNew">＋ 新增</Button>
+            <label className="btnlike" htmlFor="hsFile">上傳 .md／.skill／.zip</label>
+            <input id="hsFile" type="file" accept=".md,.markdown,.txt,.skill,.zip" multiple style={{ display: 'none' }} />
+          </>
+        }
+      />
       {items.length === 0 ? (
         <p className="hint">
           還沒有寫作 Skill。上傳你的 SKILL.md（或整個 .skill 壓縮檔），或直接新增一份寫作規則；之後在專案的「匯出 → 寫作指令」或「專案資訊」選用，它會附在給 LLM 的寫作指令裡。
@@ -308,8 +314,8 @@ export function HomeSkillsSection({ data }: { data: HomeSectionsProps['skills'] 
                 {s.usedBy.length > 0 ? '・用在：' + s.usedBy.join('、') : ''}
               </span>
             </span>
-            <button data-hse={s.id}>編輯</button>
-            <button className="ghost danger" data-hsd={s.id}>刪除</button>
+            <Button size="sm" data-hse={s.id}>編輯</Button>
+            <Button variant="danger" size="sm" className="ghost" data-hsd={s.id}>刪除</Button>
           </div>
         ))
       )}
