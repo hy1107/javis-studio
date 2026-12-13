@@ -1,6 +1,6 @@
 # Javis Studio 2.0.0-beta.1 交接紀錄
 
-2026-12-13 · 分支 `refactor/sqlite-migration-check` · 最新進度已推進至後端全量 TypeScript 遷移（`dd60c41`）
+2026-12-13 · 分支 `feat/v2-typescript` · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
 
