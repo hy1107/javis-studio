@@ -261,6 +261,7 @@ test('teaching/files: 上傳、覆蓋舊檔、下載、刪除、還原與打開'
   await dispatch(handler, 'POST', '/api/teaching/files/course_1/mat_2?ext=docx', Buffer.from('docx'));
   const downloadDocx = await dispatch(handler, 'GET', '/api/teaching/files/course_1/mat_2');
   assert.equal(downloadDocx.res.headers['content-type'], 'application/octet-stream');
+  assert.deepEqual(await downloadDocx.res.bodyBuffer(), Buffer.from('docx'));
 
   // Delete file
   const deleted = await dispatch(handler, 'DELETE', '/api/teaching/files/course_1/mat_1');
