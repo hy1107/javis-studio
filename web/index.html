@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer, createPaperShelfRenderer, createTeachingRenderer, mountCanvasNodes, mountInspector } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer, createPaperShelfRenderer, createTeachingRenderer, mountCanvasNodes, mountInspector, createReaderProgressRenderer, createReaderSideRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1513,6 +1513,8 @@ const renderSubmitView = createSubmitRenderer();
 const renderWeekStrip = createWeekStripRenderer();
 const renderPaperShelf = createPaperShelfRenderer();
 const renderTeaching = createTeachingRenderer();
+const renderReaderProgress = createReaderProgressRenderer();
+const renderReaderSide = createReaderSideRenderer();
 function unmountShelfReact(){renderManuscripts(null,null);renderSubmitView(null,null);renderPaperShelf(null,null)}
 function buildHomeSectionsProps(){
  const pq=hpQ.toLowerCase(),pAll=homePapers;
@@ -2355,13 +2357,10 @@ function rdState(o){
   if (!rid || !project) return;
   apiJ('PUT',pURL(rid,'state'),o).then(s=>{if(s && P===project)papers[rid]=s}).catch(()=>{});
 }
-function rdProg(){if(R.book&&R.s)return bkProg();const el=$('#rdProg'),s=R.s;if(!s){el.innerHTML='';return}const t=s.trans,N=t.target||0,D=t.targetDone||0,pc=N?Math.round(D/N*100):0;el.classList.toggle('err',t.state==='error');
- let h=`<span>${s.pages} 頁</span><span class="bar"><i style="width:${t.state==='none'&&!t.done?0:pc}%"></i></span><span>${esc(transLabel(s))}</span>`;
- if(t.state==='running')h+=`<button data-tp="pause">暫停翻譯</button>`;
- else if(t.state==='error')h+=`<span>${esc(t.error)}</span><button data-tp="start">再試一次</button>`;
- else if(t.state==='none'||D<N){h+=t.failed.length?`<button data-tp="retry">重試失敗的頁面</button>`:`<button data-tp="start">${D&&t.state!=='none'?'繼續翻譯':'開始翻譯'}</button>`}
- if(t.state!=='running'){const r=t.state==='none'?{mode:impOpt().range,pages:impOpt().pages}:(t.range||{mode:'all'});h+=`<span>範圍</span><select id="rdRange" aria-label="翻譯範圍" style="width:auto;min-height:28px;padding:1px 6px;font-size:12px">${[['all','全文'],['body','正文（到參考文獻為止）'],['pages','指定頁…']].map(([v,x])=>`<option value="${v}"${r.mode===v?' selected':''}>${v==='pages'&&r.mode==='pages'?'第 '+esc(r.pages)+' 頁':x}</option>`).join('')}</select>`}
- el.innerHTML=h;const sr=$('#rdRange');sr&&(sr.onchange=()=>{let pages='';if(sr.value==='pages'){pages=prompt('要翻譯哪幾頁？例如 1-8, 10',(t.range&&t.range.pages)||'');if(!pages){rdProg();return}}R.pendRange={mode:sr.value,pages};const b=el.querySelector('[data-tp=start],[data-tp=retry]');if(b)b.textContent=b.dataset.tp==='retry'?'重試失敗的頁面':'用這個範圍翻譯';else el.insertAdjacentHTML('beforeend','<button data-tp="start">用這個範圍翻譯</button>')})}
+function rdProg(){if(R.book&&R.s){renderReaderProgress(null,null);return bkProg()}const el=$('#rdProg'),s=R.s;if(!s){renderReaderProgress(null,null);el.innerHTML='';return}const t=s.trans,N=t.target||0,D=t.targetDone||0,pc=N?Math.round(D/N*100):0;el.classList.toggle('err',t.state==='error');
+ const r=t.state==='none'?{mode:impOpt().range,pages:impOpt().pages}:(t.range||{mode:'all'});
+ renderReaderProgress(el,{pages:s.pages,progressPct:pc,transLabel:transLabel(s),state:t.state,doneCount:D,targetCount:N,hasFailed:!!(t.failed&&t.failed.length),errorText:t.error||'',rangeMode:r.mode||'all',rangePages:String(r.pages||'')});
+ const sr=$('#rdRange');sr&&(sr.onchange=()=>{let pages='';if(sr.value==='pages'){pages=prompt('要翻譯哪幾頁？例如 1-8, 10',(t.range&&t.range.pages)||'');if(!pages){rdProg();return}}R.pendRange={mode:sr.value,pages};const b=el.querySelector('[data-tp=start],[data-tp=retry]');if(b)b.textContent=b.dataset.tp==='retry'?'重試失敗的頁面':'用這個範圍翻譯';else el.insertAdjacentHTML('beforeend','<button data-tp="start">用這個範圍翻譯</button>')})}
 $('#rdProg').addEventListener('click',async e=>{const b=e.target.closest('[data-tp]');if(!b)return;b.disabled=true;const t=R.s.trans,range=R.pendRange||(t.state==='none'?{mode:impOpt().range,pages:impOpt().pages}:undefined);R.pendRange=null;
  try{R.s={...R.s,...await apiJ('POST',pURL(R.rid,'translate'),{action:b.dataset.tp,model:t.model||impOpt().model,range})}}catch(er){}rdProg();rdRenderAll()});
 async function rdPoll(){if(!R.rid||!R.s)return;let s;try{s=(await apiJ('GET',`/api/projects/${enc(P.meta.id)}/papers`))[R.rid]}catch(_){return}if(!s)return;
@@ -2502,19 +2501,23 @@ document.addEventListener('mousedown',e=>{const p=$('#selpop');if(p&&!p.contains
 function rdTab(t){R.tab=t;if(t==='pdf'&&R.follow)R.page=R.follow.page;document.querySelectorAll('[data-rt]').forEach(b=>b.classList.toggle('on',b.dataset.rt===t));rdSide()}
 document.querySelector('.rd-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(b)rdTab(b.dataset.rt)});
 function rdSide(){const nn=R.hl.length;document.querySelector('[data-rt=notes]').textContent=nn?`筆記（${nn}）`:'筆記';
- if(R.tab==='ch'){if(R.book)return bkPane();R.tab='pdf'}
- if(R.tab==='pdf'){rdPane.innerHTML=`<div class="pdfbar"><button data-pg="-1" aria-label="上一頁">‹</button><span id="pdfNo">第 ${R.page} / ${R.s?R.s.pages:'?'} 頁</span><button data-pg="1" aria-label="下一頁">›</button><span class="sp"></span><button data-pg="sync" title="左邊的譯文跳到這一頁">譯文跳到這頁</button></div>${R.pdf?'<div class="pdfwrap"><canvas id="pdfCv"></canvas><div id="pdfHl"></div></div>':`<p class="hint" style="padding:16px">${window.pdfjsLib?'PDF 載入中…':'無法顯示 PDF。'}</p>`}`;if(R.pdf)rdPdfRender();return}
+ if(R.tab==='ch'){if(R.book){renderReaderSide(null,null);return bkPane()}R.tab='pdf'}
+ if(R.tab==='pdf'){
+  renderReaderSide(rdPane,{mode:'pdf',page:R.page,totalPages:R.s?R.s.pages:'?',hasPdf:!!R.pdf,hasPdfJs:!!window.pdfjsLib});
+  if(R.pdf)rdPdfRender();return}
  if(R.tab==='notes'){const bo=h=>typeof h.b==='number'?h.b:-1,cur=R.book&&curCh(),inScope=h=>!(R.book&&R.nsc==='ch'&&cur)||(h.page>=cur.start&&h.page<=cur.end);
   const all=R.hl.filter(inScope),list=[...all].sort((a,b)=>a.page-b.page||bo(a)-bo(b)||a.at-b.at).filter(h=>R.nf==='all'||(R.nf==='note'?h.note&&h.kind!=='pn':R.nf==='pn'?h.kind==='pn':h.kind!=='pn'&&String(h.color|0)===R.nf));
   const chT=p=>{const c=bkChs().find(c=>p>=c.start&&p<=c.end);return c?c.title:'不在章節裡'};let lastG=null;R.ncol=R.ncol||new Set();const gN={};if(R.book)list.forEach(h=>{const g=chT(h.page);gN[g]=(gN[g]||0)+1});
-  const card=h=>{const g=R.book?chT(h.page):null,gh=g!==lastG&&R.book?`<button class="ngh${R.ncol.has(g)?' off':''}" data-ncol="${esc(g)}"><span class="ar">${R.ncol.has(g)?'▸':'▾'}</span>${esc(g)}<span class="n">${gN[g]}</span></button>`:'';lastG=g;const pn=h.kind==='pn';
-   if(R.book&&R.ncol.has(g))return gh;
-   return gh+`<div class="ncard" style="--nc:${pn?'#b07a5c':['#e2c76a','#9cc3a4','#98b2cc','#d99aa7','#e3a671','#b39bd0'][h.color|0]}"><div class="meta"><span>第 ${h.page} 頁</span>${pn?'<span>便利貼</span>':''}${h.kind==='ai'?'<span>AI 回答</span>':''}${h.b==='o'?'<span>劃在原文</span>':''}<span style="flex:1"></span><button class="ghost" data-go="${esc(h.id)}" style="min-height:24px;padding:0 8px;font-size:12px">跳到這裡</button></div>
-   ${pn?'':`<div class="q">${h.kind==='ai'?inl(h.text):'「'+esc(h.text)+'」'}</div>`}<textarea data-nt="${esc(h.id)}" rows="2" placeholder="${pn?'這一頁的筆記':'筆記'}">${esc(h.note||'')}</textarea><div class="row" style="margin-top:4px"><button class="ghost danger" data-nd="${esc(h.id)}">刪除</button></div></div>`};
   const npn=all.filter(h=>h.kind==='pn').length,nhl=all.filter(h=>h.kind!=='pn');
-  rdPane.innerHTML=`<div class="nbar">${R.book&&cur?`<div class="seg"><button data-nsc="ch" class="${R.nsc==='ch'?'on':''}">本章</button><button data-nsc="all" class="${R.nsc!=='ch'?'on':''}">整本</button></div>`:''}<span style="flex:1"></span>${R.book&&Object.keys(gN).length>1?`<button data-ncall="1">${Object.keys(gN).every(g=>R.ncol.has(g))?'全部展開':'全部收合'}</button>`:''}<button data-nexp="1" ${R.hl.length?'':'disabled'}>匯出 Markdown</button></div>
-  <div class="chips"><button data-nf="all" class="${R.nf==='all'?'on':''}">全部 ${all.length}</button>${HLC.map((c,i)=>`<button data-nf="${i}" class="${R.nf===String(i)?'on':''}">${c} ${nhl.filter(h=>(h.color|0)===i).length}</button>`).join('')}<button data-nf="note" class="${R.nf==='note'?'on':''}">有筆記 ${nhl.filter(h=>h.note).length}</button><button data-nf="pn" class="${R.nf==='pn'?'on':''}">便利貼 ${npn}</button></div>
-  <div class="nlist">${list.map(card).join('')||`<p class="hint">${all.length?'沒有符合的筆記。':'選取一段文字，就可以用螢光筆劃線或加筆記；每頁上方的「＋ 筆記」可以寫這一頁的便利貼。'}</p>`}</div>`;return}
+  const groupKeys=Object.keys(gN);
+  const cards=list.map(h=>{const g=R.book?chT(h.page):null,showGroupHeader=!!(R.book&&g!==lastG);lastG=g;return{id:h.id,page:h.page,kind:h.kind,b:h.b,color:h.color|0,text:h.text||'',aiHtml:h.kind==='ai'?inl(h.text):undefined,note:h.note||'',groupTitle:g,showGroupHeader,groupCollapsed:!!(R.book&&g!==null&&R.ncol.has(g)),groupCount:g!==null?(gN[g]||0):0}});
+  renderReaderSide(rdPane,{
+   mode:'notes',isBook:!!R.book,hasCurrentChapter:!!cur,scope:R.nsc||'all',
+   multiGroup:groupKeys.length>1,allCollapsed:groupKeys.length>0&&groupKeys.every(g=>R.ncol.has(g)),
+   totalHighlights:R.hl.length,allCount:all.length,filter:R.nf,
+   colorFilters:HLC.map((label,index)=>({index,label,count:nhl.filter(h=>(h.color|0)===index).length})),
+   noteCount:nhl.filter(h=>h.note).length,stickyCount:npn,cards
+  });return}
  rdChat()}
 rdPane.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.pg){if(b.dataset.pg==='sync')return rdGoPage(R.page);R.page=Math.max(1,Math.min(R.s.pages,R.page+(+b.dataset.pg)));rdPdfRender();return}
@@ -2539,9 +2542,12 @@ rdText.addEventListener('scroll',()=>{clearTimeout(rdScrollT);rdScrollT=setTimeo
 
 /* 問 AI */
 function aiHTML(t){return String(t||'').split(/\n{2,}/).map(p=>`<p style="margin:0 0 8px">${inl(p).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}</p>`).join('')}
-function rdChat(){rdPane.innerHTML=`<div class="chat"><div class="msgs" id="msgs">${R.chat.map((m,i)=>m.role==='u'?`<div class="cmsg u">${m.quote?`<div class="qt">第 ${m.page} 頁：「${esc(trunc(m.quote,240))}」</div>`:''}${esc(m.text)}</div>`:`<div class="cmsg a">${aiHTML(m.text)}<div class="row" style="margin-top:4px"><button class="ghost" data-cp="${i}">複製</button><button class="ghost" data-sv="${i}">存成筆記</button></div></div>`).join('')||'<p class="hint">選取左邊的一段文字按「問 AI」，或直接在下面輸入問題。Claude 會根據'+(R.book?'這本書':'這篇論文')+'回答，'+(R.book?'書裡':'論文')+'沒寫的會直接說沒寫。</p>'}${R.busy?'<div class="cmsg a" id="aiLive"><span class="hint">思考中…</span></div>':''}</div>
- <div class="ask">${R.quote?`<div class="qchip">第 ${R.quote.page} 頁：「${esc(trunc(R.quote.text,200))}」<button id="qx" aria-label="移除引用">×</button></div>`:''}<textarea id="askIn" placeholder="${R.quote?'針對這段想問什麼？例：這個公式在算什麼？':'例：這篇的主要貢獻是什麼？和 SASRec 差在哪？'}" ${R.busy?'disabled':''}></textarea>
- <div class="row" style="margin-top:6px"><button class="pri" id="askGo" ${R.busy||!sample?'disabled':''}>送出</button>${sample?'':'<span class="hint">需要 Claude Code（右上角齒輪「設定」）</span>'}<span class="hint">⌘Enter 送出</span>${R.chat.length?'<span style="flex:1"></span><button class="ghost" id="askClr">清除對話</button>':''}</div></div></div>`;
+function rdChat(){
+ renderReaderSide(rdPane,{
+  mode:'chat',isBook:!!R.book,busy:!!R.busy,hasClaude:!!sample,
+  quote:R.quote?{page:R.quote.page,text:trunc(R.quote.text,200)}:null,
+  messages:R.chat.map(m=>m.role==='u'?{role:'u',page:m.page,quote:m.quote?trunc(m.quote,240):'',text:m.text}:{role:'a',text:m.text,aiHtml:aiHTML(m.text)})
+ });
  const ms=$('#msgs');ms.scrollTop=ms.scrollHeight;const qx=$('#qx');qx&&(qx.onclick=()=>{R.quote=null;rdChat()});
  const go=$('#askGo'),inp=$('#askIn');go.onclick=rdAsk;inp.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();rdAsk()}};
  const cl=$('#askClr');cl&&(cl.onclick=()=>{if(!cl.dataset.sure){cl.dataset.sure=1;cl.textContent='確定清除？';return}R.chat=[];apiJ('PUT',pURL(R.rid,'chat'),{msgs:[]}).catch(()=>{});rdChat()});
