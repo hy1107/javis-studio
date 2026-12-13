@@ -1,6 +1,6 @@
 # Javis Studio 2.0.0-beta.1 交接紀錄
 
-2026-12-13 · 分支 `refactor/sqlite-migration-check` · 最新進度已推進至 `ce7b476`
+2026-12-13 · 分支 `refactor/sqlite-migration-check` · 最新進度已推進至 `f5cb69b`
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性與大部分 P1 模組拆分、React 頁面遷移及桌面 E2E 已完成並通過驗證。
 
@@ -24,13 +24,16 @@
   - `src/server/modules/skills/routes.cjs`（寫作 Skill）
   - `src/server/modules/nlm/routes.cjs`（NotebookLM docx/zip 素材包匯出）
   - `src/server/modules/backup/routes.cjs`（備份 HTTP 路由）
-- **階段 4（React 遷移）**：除原有工具列、章節頁籤與儲存狀態外，已從 `web/index.html` 遷移以下頁面至 `src/renderer/features/`：
+- **階段 4（React 遷移）**：除原有工具列、章節頁籤與儲存狀態外，已從 `web/index.html` 遷移以下所有主要頁面與高互動檢視至 `src/renderer/features/`：
   - `home/ProjectGrid.tsx`（首頁專案卡片與最近刪除區塊）
   - `home/HomeSections.tsx`（首頁全部論文、書櫃、寫作 Skill 區塊）
   - `ideas/IdeasView.tsx`（點子看板與點子詳情頁）
   - `manuscripts/ManuscriptsView.tsx`（稿件版本、討論紀錄與待改清單頁）
   - `submit/SubmitView.tsx`（投稿期刊推薦頁）
-  - `teaching/WeekStripView.tsx`（首頁本週行程）
+  - `papers/PaperShelfView.tsx`（專案內論文書架頁）
+  - `teaching/WeekStripView.tsx`、`teaching/TeachingView.tsx`（首頁本週行程、教學總覽、課程詳情與教材清單）
+  - `canvas/CanvasNodesView.tsx`、`canvas/InspectorView.tsx`（畫布泡泡節點與右側屬性面板）
+  - `reader/ReaderSideView.tsx`（PDF 閱讀器翻譯進度列、原文 PDF 預覽列、筆記清單與 AI 問答側欄）
 - **階段 5（IPC 邊界）**：`src/preload/index.ts`、`src/main/ipc.ts` 與 `web/client/projects.mjs` 已新增 `chooseNlm` 原生資料夾選擇 IPC 橋接（沿用同源與 `mainFrame` 檢查），保留瀏覽器與 PDF 串流所需 HTTP 路由。
 
 ### P1 · 階段 6，桌面 E2E 驗收擴充
@@ -39,7 +42,7 @@
 
 ## 尚待完成事項
 
-- **階段 4 剩餘介面**：從 `web/index.html` 繼續遷移畫布本體、PDF 閱讀器、論文書架頁與教學課程詳細頁至 React。
+- **階段 4 後續整理**：視需要逐步將 `web/index.html` 剩餘互動事件膠水碼、彈窗（Modal）與 pdf.js 逐頁 DOM 渲染進一步模組化。
 - **階段 6 真實 AI 驗收**：用非敏感測試文件驗收已登入的 Claude CLI 翻譯、取消、重試與重啟續翻。
 - **階段 7–8 跨平台與發布**：
   - 於 Windows x64 實機驗證安裝版及免安裝版的安裝、開啟、儲存、更新、解除安裝與資料保留。
