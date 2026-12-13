@@ -1,14 +1,14 @@
 # Javis Studio 2.0.0-beta.1 交接紀錄
 
-2026-12-13 · 分支 `refactor/sqlite-migration-check` · 最新進度已推進至 `f5cb69b`
+2026-12-13 · 分支 `refactor/sqlite-migration-check` · 最新進度已推進至後端全量 TypeScript 遷移（`dd60c41`）
 
-目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性與大部分 P1 模組拆分、React 頁面遷移及桌面 E2E 已完成並通過驗證。
+目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
 
 ## 已完成項目
 
 ### P0 · 階段 2，SQLite 與 JSON 資料權責分離（已完成程式與自動化測試）
 
-- `src/infrastructure/database/project-migration.cjs` 升級至 `SCHEMA_VERSION = 2`，新增 `storage_meta` 與 `mirror_state`，**正式分離首次匯入（`initialImport`）與日常啟動（`reconcileStartup`）**。
+- `src/infrastructure/database/project-migration.ts` 升級至 `SCHEMA_VERSION = 2`，新增 `storage_meta` 與 `mirror_state`，**正式分離首次匯入（`initialImport`）與日常啟動（`reconcileStartup`）**。
 - SQLite 為主權責：**遺失單一 JSON、缺少整個 `tabs/` 或 `refs/` 子目錄、或缺少整個專案目錄時，不再靜默刪除 SQLite 資料**；可從 SQLite 獨立讀回已遷移資料並於寫入時補回副本。
 - 離線修改（v1.x、`PJ_STORAGE=json`、降級或交易中斷回復）若 `mtime >= recorded` 會自動併入 SQLite；遇到較舊的過期副本衝突或損壞 JSON 時保留 SQLite 並回報警告。支援 `user_version = 1 → 2` 升級，遇到較新版本 DB（`> 2`）拒絕遷移並安全切回 JSON。
 - 垃圾桶還原（`restoreTrash`）改為同時檢查 `projects.exists(pid)` 與磁碟目錄並透過 `storage.importProject(pid)` 原子匯入。
@@ -16,14 +16,16 @@
 
 ### P1 · 階段 3 至 5，後端模組化、React 遷移與 IPC 邊界
 
-- **階段 3（後端拆分）**：已從 `main.cjs` 抽出 7 個通過 `checkJs` + `strict` 型別檢查的領域模組並補齊單元測試：
-  - `src/server/modules/manuscripts/routes.cjs`（`ms`、`clips`、`synth`、`ms-due`）
-  - `src/server/modules/trash/service.cjs`（垃圾桶列表、過期清理與安全還原）
-  - `src/server/modules/books/routes.cjs`（書櫃 CRUD、學習筆記、引用與概念卡）
-  - `src/server/modules/teaching/routes.cjs`（教學、教材檔案、點子、`linkinfo`）
-  - `src/server/modules/skills/routes.cjs`（寫作 Skill）
-  - `src/server/modules/nlm/routes.cjs`（NotebookLM docx/zip 素材包匯出）
-  - `src/server/modules/backup/routes.cjs`（備份 HTTP 路由）
+- **階段 3（後端拆分與全量 TypeScript 遷移）**：已將 `src/infrastructure/**/*.ts`（7 個模組）、`src/server/**/*.ts`（12 個模組）與 `main.ts` 全面遷移至 TypeScript，啟用 `strict`、`allowImportingTsExtensions` 與 `erasableSyntaxOnly`：
+  - `src/server/modules/manuscripts/routes.ts`（`ms`、`clips`、`synth`、`ms-due`）
+  - `src/server/modules/trash/service.ts`（垃圾桶列表、過期清理與安全還原）
+  - `src/server/modules/books/routes.ts`（書櫃 CRUD、學習筆記、引用與概念卡）
+  - `src/server/modules/teaching/routes.ts`（教學、教材檔案、點子、`linkinfo`）
+  - `src/server/modules/skills/routes.ts`（寫作 Skill）
+  - `src/server/modules/nlm/routes.ts`（NotebookLM docx/zip 素材包匯出）
+  - `src/server/modules/backup/routes.ts`（備份 HTTP 路由）
+  - `src/main/index.ts` 直接靜態匯入 `main.ts` 的 `createServerApp`，由 `electron-vite` 將全部後端模組與 Electron 主程式打包為單一 `out/main/index.js`（外部依賴 `hono`、`@hono/node-server`、`pdf-lib`、`zod` 透過 `rollupOptions.external` 維持外部載入），並已自 `electron-builder.yml` 移除舊版 `.cjs` 檔案規則。
+  - `npm test` 與 `npm run verify:migration` 直接透過 Node.js 24 原生 TypeScript 執行。
 - **階段 4（React 遷移）**：除原有工具列、章節頁籤與儲存狀態外，已從 `web/index.html` 遷移以下所有主要頁面與高互動檢視至 `src/renderer/features/`：
   - `home/ProjectGrid.tsx`（首頁專案卡片與最近刪除區塊）
   - `home/HomeSections.tsx`（首頁全部論文、書櫃、寫作 Skill 區塊）
@@ -62,9 +64,9 @@ npm run package:win
 ```
 
 本輪驗證結果：
-- `npm run typecheck`：0 錯誤
+- `npm run typecheck`：0 錯誤（涵蓋 `main.ts`、`src/**/*.ts(x)`、`e2e/**/*.ts` 與設定檔）
 - `npm test`：**74/74 單元與整合測試通過**
-- `npm run build`：Renderer + Electron Main/Preload 建置成功
+- `npm run build`：Renderer + Electron Main（`out/main/index.js` 172.56 kB）/ Preload 建置成功
 - `npx playwright test`：**2/2 Electron 桌面 E2E 測試通過（0 pageerror）**
 
 本機安裝包與 SHA256SUMS.txt 在 `release/`，未納入 Git。Apple Silicon Mac 可用下列指令驗證打包版：
