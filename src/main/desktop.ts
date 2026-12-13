@@ -65,6 +65,10 @@ export function runDesktop(services: Services) {
   app.on('second-instance', show)
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(async () => {
+    if (process.platform === 'darwin' && !app.isPackaged) {
+      const iconPath = path.join(app.getAppPath(), 'icon.png')
+      if (fs.existsSync(iconPath)) app.dock?.setIcon(iconPath)
+    }
     buildMenu(services.DATA)
     services.loginShellPath()
     try {
