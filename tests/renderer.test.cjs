@@ -46,6 +46,7 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
     disconnect() {}
   };
   window.CSS = { escape: String };
+  window.scrollTo = () => {};
   window.HTMLElement.prototype.scrollTo = () => {};
   window.fetch = async (url, options = {}) => {
     if (url.startsWith('/api/claude/status')) return Response.json({ found: false });
@@ -88,6 +89,15 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   await waitUntil(() => count() === 1 && !find('[data-tool="undo"]').disabled);
   find('[data-tool="undo"]').click();
   await waitUntil(() => count() === 0 && find('[data-tool="undo"]').disabled);
+  // 切換至 React 稿件頁並建立第一份稿件
+  find('[data-tab="@ms"]').click();
+  await waitUntil(() => find('[data-ms="doc-new"]'));
+  find('[data-ms="doc-new"]').click();
+  await waitUntil(() => find('#dfT'));
+  find('#dfT').value = '期刊投稿版';
+  find('#dfGo').click();
+  await waitUntil(() => find('.mschip.on'));
+  assert.match(find('.mschip.on').textContent, /期刊投稿版/);
   // 回到首頁，確認 React ProjectGrid 與 HomeSections（全部論文、書櫃、寫作 Skill）皆正確渲染
   find('#homeBtn').click();
   await waitUntil(() => find('[data-hm="research"]'));

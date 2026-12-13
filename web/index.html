@@ -576,7 +576,7 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer } from './generated/canvas-toolbar.mjs';
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1525,6 +1525,8 @@ const renderHomeTrash = createHomeTrashRenderer();
 const renderHomeSections = createHomeSectionsRenderer();
 const renderIdeasBoard = createIdeasBoardRenderer();
 const renderIdeaDetail = createIdeaDetailRenderer();
+const renderManuscripts = createManuscriptsRenderer();
+function unmountShelfReact(){renderManuscripts(null,null)}
 function buildHomeSectionsProps(){
  const pq=hpQ.toLowerCase(),pAll=homePapers;
  const pFiltered=pAll.filter(x=>(!pq||[x.title,x.authors,x.key,x.venue].join(' ').toLowerCase().includes(pq))&&(hpProj==='all'||(hpProj==='inbox'?x.inbox:x.pid===hpProj))&&(hpSt==='all'||x.status===hpSt))
@@ -1851,7 +1853,7 @@ function runResearch(title,prompt,done){openModal(`${head(title,'完成後會先
  .catch(er=>{clearInterval(tick);if(ac.signal.aborted)return;const b=$('#dBody');if(b)b.innerHTML=`<div class="warnbox">${esc(er.message||'Claude Code 執行失敗')}</div>`})}
 function mjlURL(j){return'https://mjl.clarivate.com/search-results?'+(j.issn?'issn='+encodeURIComponent(String(j.issn).split(/[\s/,;]+/)[0]):'search='+encodeURIComponent(j.name))}
 const safeURL=u=>/^https?:\/\//.test(String(u||''))?String(u):'';
-function renderSubmit(){const el=$('#shelf');el.dataset.v='submit';const s=sub(),tj=targetJournal();
+function renderSubmit(){unmountShelfReact();const el=$('#shelf');el.dataset.v='submit';const s=sub(),tj=targetJournal();
  const card=(j,i)=>{const tg=s.target===j.name,cites=citedFrom(j).length;return`<article class="jcard${tg?' tgt':''}">
   <h3>${esc(j.name)}${j.abbr?`<span class="hint" style="font:400 14px 'Noto Sans TC'">${esc(j.abbr)}</span>`:''}${tg?'<span class="jbadge tg">目標期刊</span>':''}</h3>
   <div class="jm">${[j.publisher,j.issn&&('ISSN '+j.issn)].filter(Boolean).map(esc).join(' · ')}</div>
@@ -2015,34 +2017,14 @@ const msVname=v=>v?`v${v.no}${v.name?' '+v.name:''}`:'';
 const msMd=t=>esc(String(t||'')).split('\n').map(l=>/^#{1,4}\s/.test(l)?`<h4>${l.replace(/^#+\s*/,'')}</h4>`:/^\s*[-*]\s/.test(l)?`<li>${l.replace(/^\s*[-*]\s/,'')}</li>`:l.trim()?`<p>${l}</p>`:'').join('').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
 const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 async function msParse(v){if(!v.file||v.file.ext!=='docx')return null;v._p=v._p||await apiJ('GET',msURL('parse/'+enc(v.id)));return v._p}
-function renderMs(){const el=$('#shelf');el.dataset.v='ms';if(!MS||MSpid!==P.meta.id){el.innerHTML='<div class="sw2"><p class="hint">載入中…</p></div>';msLoad().then(()=>{if(view==='ms')renderMs()});return}
- const docs=MS.docs,d=docs.find(x=>x.id===msDoc);
- const sl=[...MS.slides].sort((a,b)=>String(b.date).localeCompare(String(a.date))),slides=`<div class="msslides"><span class="msslh">📊 進度簡報</span>${sl.map(x=>`<span class="mssl"><a href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.u)}">${esc(x.t||'簡報')}</a>${x.date?`<span class="hint">${esc(x.date)}</span>`:''}<button class="ghost" data-msl="${esc(x.id)}" aria-label="編輯">✎</button></span>`).join('')||'<span class="hint">把 Google 簡報的進度報告連結放這裡</span>'}<button class="ghost" data-ms="sl-new">＋ 加入簡報連結</button></div>`;
- const chips=`<div class="msdocs">${docs.map(x=>`<button class="mschip${x.id===msDoc?' on':''}" data-msdoc="${esc(x.id)}">${esc(x.title)}</button>`).join('')}<button class="ghost" data-ms="doc-new">＋ 新增稿件</button></div>`;
- const top=`<div class="shh"><h1>稿件</h1><span class="hint">正在寫的論文：每個版本、老師在 Word 裡的追蹤修訂、每次討論和要改的地方。</span></div>`;
- if(!d){el.innerHTML=`<div class="sw2">${top}${slides}<div class="hempty" style="margin-top:20px"><h2>建立第一份稿件</h2><p>例如「博士論文」「期刊投稿版」。之後每次交給老師、老師改回來、自己修訂完，都存一個版本。</p><div class="act"><button class="pri" data-ms="doc-new">建立稿件</button></div></div></div>`;return}
- const vs=msVs(d.id),last=vs[vs.length-1],td=MS.todos.filter(t=>t.doc===d.id),open=td.filter(t=>t.st==='todo'||t.st==='doing');
- const items=[...vs.map(v=>({k:'v',d:v.date||'',at:v.at||0,v})),...MS.meetings.filter(m=>m.doc===d.id).map(m=>({k:'m',d:m.date||'',at:m.at||0,m}))].sort((a,b)=>b.d.localeCompare(a.d)||b.at-a.at);
- const vCard=v=>{const r=v.rev;return`<article class="msv" data-vid="${esc(v.id)}"><div class="msvh"><span class="msno">v${v.no}</span>${v.name?`<b>${esc(v.name)}</b>`:''}<span class="mst s-${v.stage}">${MSST[v.stage]||''}</span><span class="hint">${esc(v.date||'')}・${esc(v.scope||'全文')}</span></div>
-  ${v.file?`<div class="msf">📄 ${esc(v.file.name||'')}<span class="hint">${kb(v.file.size||0)}</span>${IS_DESK?`<button class="ghost" data-ms="open">用 ${v.file.ext==='pdf'?'預覽程式':'Word'} 打開</button>`:''}<button class="ghost" data-ms="dl">下載</button></div>`:''}
-  ${v.link?`<div class="msf">🔗 <a href="${esc(v.link)}" target="_blank" rel="noopener">${/docs\.google\.com\/document/.test(v.link)?'Google 文件':'文件連結'} ↗</a></div>`:''}
-  ${r&&(r.ins||r.del||r.cmt)?`<div class="msrev"><span>追蹤修訂 <b>${r.ins+r.del}</b> 處（新增 ${r.ins}・刪除 ${r.del}）・批註 <b>${r.cmt}</b> 則${(r.authors||[]).length?'・'+esc(r.authors.join('、')):''}</span><button data-ms="rev">看老師改了什麼</button></div>`:''}
-  ${v.note?`<div class="msnote">${esc(v.note)}</div>`:''}
-  ${v.ai?`<details class="msai"><summary>Claude 整理的修改重點</summary>${msMd(v.ai)}</details>`:''}
-  ${(v.done||[]).length?`<div class="hint">這版處理了 ${v.done.length} 項待改</div>`:''}
-  <div class="row msact">${v.file&&v.file.ext==='docx'?'<button class="ghost" data-ms="diff">和其他版本比對</button>':''}<button class="ghost" data-ms="ver-edit">編輯</button><span style="flex:1"></span><button class="ghost danger" data-ms="ver-del">刪除</button></div></article>`};
- const mCard=m=>{const its=MS.todos.filter(t=>t.mid===m.id);return`<article class="msv msm" data-mid="${esc(m.id)}"><div class="msvh"><span class="msno m">討論</span><b>${esc(m.date||'')}</b><span class="hint">${esc([MTG[m.mode],m.scope,m.ver&&msV(m.ver)?'討論 '+msVname(msV(m.ver)):''].filter(Boolean).join('・'))}</span></div>
-  ${m.slide&&MS.slides.find(x=>x.id===m.slide)?`<div class="msf">📊 <a href="${esc(MS.slides.find(x=>x.id===m.slide).u)}" target="_blank" rel="noopener">${esc(MS.slides.find(x=>x.id===m.slide).t||'簡報')} ↗</a></div>`:''}${m.notes?`<div class="msnote">${esc(m.notes)}</div>`:''}${its.length?`<ul class="msits">${its.map(t=>`<li class="s-${t.st}"><span class="tds">${TDS[t.st]}</span>${esc(t.text)}</li>`).join('')}</ul>`:''}
-  <div class="row msact"><button class="ghost" data-ms="meet-edit">編輯</button><span style="flex:1"></span><button class="ghost danger" data-ms="meet-del">刪除</button></div></article>`};
- const tShow=td.filter(t=>msTF==='all'||t.st==='todo'||t.st==='doing').sort((a,b)=>(a.st==='done'||a.st==='skip')-(b.st==='done'||b.st==='skip')||(b.at||0)-(a.at||0));
- const src=t=>t.src==='cmt'?`${msVname(msV(t.vid))} 批註${t.author?'（'+esc(t.author)+'）':''}`:t.mid?`${esc((MS.meetings.find(m=>m.id===t.mid)||{}).date||'')} 討論`:'自己加的';
- el.innerHTML=`<div class="sw2 msw">${top}${slides}${chips}
- <div class="msbar"><div><b>${esc(d.title)}</b><span class="hint">　${last?`最新 ${esc(msVname(last))}・${MSST[last.stage]||''}・${esc(last.date||'')}`:'還沒有版本'}・待改 ${open.length} 項</span></div><span style="flex:1"></span>
-  <button class="ghost" data-ms="doc-edit">改名</button><button data-ms="tbl" title="上次的意見、你怎麼改的，做成 Word 表格帶去討論">匯出修改對照表</button><button data-ms="meet-new">＋ 討論紀錄</button><button class="pri" data-ms="ver-new">＋ 新增版本</button></div>
- <div class="msgrid"><div class="mstl">${items.length?items.map(x=>x.k==='v'?vCard(x.v):mCard(x.m)).join(''):'<p class="hint">還沒有版本。按「＋ 新增版本」上傳你的 Word 檔，或貼 Google 文件連結。</p>'}</div>
- <aside class="mstodo"><div class="mstodoh"><h3>待改清單</h3><div class="seg"><button data-mtf="open" class="${msTF==='open'?'on':''}">未完成 ${open.length}</button><button data-mtf="all" class="${msTF==='all'?'on':''}">全部 ${td.length}</button></div></div>
-  ${tShow.map(t=>`<div class="mtd s-${t.st}" data-tdid="${esc(t.id)}"><select data-tdst aria-label="狀態" class="s-${t.st}">${Object.entries(TDS).map(([k,v])=>`<option value="${k}"${t.st===k?' selected':''}>${v}</option>`).join('')}</select><div class="mtdb" data-ms="td-edit" tabindex="0"><div>${esc(t.text)}</div><div class="hint">${t.due&&(t.st==='todo'||t.st==='doing')?`<b class="mdue${pdt(t.due)<today0()?' late':''}">${esc(fmd(pdt(t.due)))} 前</b>・`:''}${esc(t.sec||'')}${t.sec?'・':''}${src(t)}${t.doneIn&&msV(t.doneIn)?'・'+esc(msVname(msV(t.doneIn)))+' 改好':''}</div>${t.reply?`<div class="mtdr">↳ ${esc(t.reply)}</div>`:''}</div></div>`).join('')||`<p class="hint">${msTF==='open'?'沒有未完成的修改。':'還沒有待改事項。'}</p>`}
-  <button class="ghost" data-ms="td-new" style="margin-top:8px">＋ 新增待改</button></aside></div></div>`}
+function renderMs(){const el=$('#shelf');el.dataset.v='ms';if(!MS||MSpid!==P.meta.id){renderManuscripts(el,{loading:true,isDesktop:IS_DESK,slides:[],docs:[],activeDocId:null,versions:[],meetings:[],todos:[],todoFilter:msTF,stageLabels:MSST,meetingLabels:MTG,todoStatusLabels:TDS,formatBytes:kb,formatVersionName:msVname,formatMarkdown:msMd,formatDue:due=>({label:fmd(pdt(due)),late:pdt(due)<today0()})});msLoad().then(()=>{if(view==='ms')renderMs()});return}
+ renderManuscripts(el,{
+  loading:false,isDesktop:IS_DESK,slides:MS.slides,docs:MS.docs,activeDocId:msDoc,
+  versions:MS.versions,meetings:MS.meetings,todos:MS.todos,todoFilter:msTF,
+  stageLabels:MSST,meetingLabels:MTG,todoStatusLabels:TDS,
+  formatBytes:kb,formatVersionName:msVname,formatMarkdown:msMd,
+  formatDue:due=>({label:fmd(pdt(due)),late:pdt(due)<today0()}),
+ });}
 const IS_DESK=/Electron/.test(navigator.userAgent);
 function slSync(){const L=[...MS.slides].sort((a,b)=>String(b.date).localeCompare(String(a.date))),x=L[0];if(!P)return;P.meta.slideLink=x?{t:x.t,u:x.u,date:x.date}:null;const pi=projects.find(q=>q.id===P.meta.id);if(pi)pi.slideLink=P.meta.slideLink;touch('meta')}
 function slForm(x){const nw=!x;x=x||{t:'',u:'',date:iso(today0())};openModal(`${head(nw?'加入進度簡報':'編輯進度簡報','貼上 Google 簡報的連結；最新一份會顯示在主頁的專案卡片上')}<label for="slU">連結</label><input id="slU" value="${esc(x.u)}" placeholder="https://docs.google.com/presentation/…">
@@ -2312,7 +2294,7 @@ $('#shelf').addEventListener('click',async e=>{const c=e.target.closest('[data-c
  const cb=e.target.closest('[data-catbtn]');if(cb){e.stopPropagation();catPop(cb.dataset.catbtn,cb)}});
 /* ---------- 論文頁（每個專案一頁） ---------- */
 let shelfF='all',shelfPoll=null;
-function renderShelf(){const el=$('#shelf');if(!P||view!=='papers'){clearInterval(shelfPoll);shelfPoll=null;return}el.dataset.v='papers';if(synthOpen){clearInterval(shelfPoll);shelfPoll=null;renderSynthView();return}
+function renderShelf(){unmountShelfReact();const el=$('#shelf');if(!P||view!=='papers'){clearInterval(shelfPoll);shelfPoll=null;return}el.dataset.v='papers';if(synthOpen){clearInterval(shelfPoll);shelfPoll=null;renderSynthView();return}
  if(renderShelf.pid!==P.meta.id){renderShelf.pid=P.meta.id;shelfCat='all';synthList=[];synthCache={};loadSynthList().then(()=>{if(view==='papers'&&!synthOpen)renderShelf()})}
  if(shelfCat!=='all'&&shelfCat!=='none'&&!cats().some(c=>c.id===shelfCat))shelfCat='all';$('#refCount').textContent=Object.keys(P.refs).length;
  const has=refList().filter(r=>papers[r.id]&&papers[r.id].hasPdf),no=refList().filter(r=>!(papers[r.id]&&papers[r.id].hasPdf)),cnt=k=>has.filter(r=>papers[r.id].status===k).length;

@@ -38,3 +38,4 @@ export { mountSaveStatus } from '../projects/SaveStatus';
 export { createHomeProjectGridRenderer, createHomeTrashRenderer } from '../home/ProjectGrid';
 export { createHomeSectionsRenderer } from '../home/HomeSections';
 export { createIdeasBoardRenderer, createIdeaDetailRenderer } from '../ideas/IdeasView';
+export { createManuscriptsRenderer } from '../manuscripts/ManuscriptsView';
