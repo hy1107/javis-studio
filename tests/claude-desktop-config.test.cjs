@@ -15,7 +15,7 @@ function dir(t) {
 }
 
 test('設定檔位置', () => {
-  assert.equal(claudeConfigPath('darwin', '/Users/a'), '/Users/a/Library/Application Support/Claude/claude_desktop_config.json');
+  assert.equal(claudeConfigPath('darwin', '/Users/a'), path.join('/Users/a', 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'));
   assert.equal(claudeConfigPath('win32', 'C:\\Users\\a', '/appdata'), path.join('/appdata', 'Claude', 'claude_desktop_config.json'));
 });
 

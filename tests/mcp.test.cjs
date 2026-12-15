@@ -41,9 +41,10 @@ before(async () => {
   });
   // 模擬開著的畫面：訂閱變更通知
   http.get({ host: '127.0.0.1', port: PORT, path: '/api/changes' }, res => {
+    res.on('error', () => {}); // 測試結束關掉伺服器時連線會中斷
     res.setEncoding('utf8');
     res.on('data', s => { for (const m of s.matchAll(/^data: (.+)$/gm)) events.push(JSON.parse(m[1])); });
-  });
+  }).on('error', () => {});
   mcp = spawn(process.execPath, ['mcp/javis-mcp.cjs'], { cwd: ROOT, env: { ...process.env, JAVIS_PORT: String(PORT) }, stdio: ['pipe', 'pipe', 'inherit'] });
   let buf = '';
   mcp.stdout.setEncoding('utf8');
@@ -59,10 +60,13 @@ before(async () => {
   });
 });
 
-after(() => {
+after(async () => {
+  const exited = p => (p && p.exitCode === null ? new Promise(r => p.once('exit', r)) : Promise.resolve());
+  const waits = [exited(mcp), exited(server)];
   mcp?.kill();
   server?.kill();
-  rmSync(root, { recursive: true, force: true });
+  await Promise.all(waits); // Windows：程序結束、檔案關閉後才刪得掉
+  try { rmSync(root, { recursive: true, force: true }); } catch { /* 暫存檔留給系統清 */ }
 });
 
 test('initialize 與 tools/list', async () => {

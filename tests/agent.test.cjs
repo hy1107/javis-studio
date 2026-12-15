@@ -8,7 +8,11 @@ const { join } = require('node:path');
 const { Readable } = require('node:stream');
 
 const root = mkdtempSync(join(tmpdir(), 'javis-agent-'));
-after(() => rmSync(root, { recursive: true, force: true }));
+let storage;
+after(() => {
+  storage?.close(); // Windows：資料庫還開著時刪不掉資料夾
+  try { rmSync(root, { recursive: true, force: true }); } catch { /* 暫存檔留給系統清 */ }
+});
 process.env.PJ_DATA = join(root, 'data');
 process.env.PJ_CONF = root;
 const { handle, initializeStorage } = require('../main.ts');
@@ -41,7 +45,7 @@ const teaching = {
 };
 
 test('總覽與本週行程：算出第 3 週的課', async () => {
-  initializeStorage();
+  storage = initializeStorage();
   await request('PUT', '/api/teaching', teaching);
   const ov = await request('GET', '/api/agent/overview');
   assert.equal(ov.currentTerm.termId, 't1');
