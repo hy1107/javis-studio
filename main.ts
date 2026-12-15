@@ -34,12 +34,15 @@ import { createTeachingHandler } from './src/server/modules/teaching/routes.ts';
 import { createSkillsHandler } from './src/server/modules/skills/routes.ts';
 import { createNlmHandler } from './src/server/modules/nlm/routes.ts';
 import { createBackupRoutes } from './src/server/modules/backup/routes.ts';
+import { createAgentHandler } from './src/server/modules/agent/routes.ts';
+import { createChangeHub } from './src/server/changes.ts';
 
 export interface ElectronRuntime {
   app: {
     getAppPath(): string;
     getPath(name: 'userData' | 'downloads'): string;
     once(event: 'will-quit', listener: () => void): void;
+    getVersion?(): string;
   };
   dialog: {
     showOpenDialog(options: {
@@ -1498,6 +1501,12 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     if (!o) return true;
     try { return ['127.0.0.1', 'localhost'].includes(new URL(o).hostname); } catch { return false; }
   }
+  // 擋 DNS rebinding：網址的主機名稱必須是本機
+  function hostOk(req: IncomingMessage): boolean {
+    const h = req.headers.host;
+    if (!h) return true;
+    try { return ['127.0.0.1', 'localhost'].includes(new URL('http://' + h).hostname); } catch { return false; }
+  }
   function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       let n = 0;
@@ -1524,7 +1533,12 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     });
   }
 
+  // Claude（MCP）改資料時通知開著的畫面
+  const changes = createChangeHub();
+  app?.once('will-quit', () => changes.close());
+
   const handleManuscripts = createManuscriptHandler({
+    changes,
     projDir: PROJ,
     projects,
     readBody,
@@ -1537,6 +1551,7 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
   });
 
   const handleTeaching = createTeachingHandler({
+    changes,
     dataDir: DATA,
     readBody,
     readRaw,
@@ -1624,13 +1639,28 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     openPath: electron ? dir => electron.shell.openPath(dir) : null,
   });
 
+  const handleAgent = createAgentHandler({
+    dataDir: DATA,
+    projDir: PROJ,
+    projects,
+    changes,
+    allPapers: () => allPapers() as Array<Record<string, unknown>>,
+    readBody,
+    sendJSON,
+    err,
+    appVersion: app?.getVersion?.() || process.env.npm_package_version || '',
+  });
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
     const p = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     const m = req.method;
     if (m !== 'GET' && !originOk(req)) return err(res, 403, '不接受來自其他網站的請求');
+    if (!hostOk(req)) return err(res, 403, '不接受來自其他網站的請求');
     if (p[0] !== 'api') return m === 'GET' ? serveStatic(res, p.join('/')) : err(res, 404, '找不到');
 
+    if (m === 'GET' && p.length === 2 && p[1] === 'changes') return changes.stream(req, res);
+    if (p[1] === 'agent') { await handleAgent(req, res, u, p, m); return; }
     if (p[1] === 'trash') return handleTrash(req, res, p, m);
     if (p[1] === 'projects' && p[3] === 'papers') return handlePapers(req, res, p, m, u);
     if (m === 'GET' && p.length === 2 && p[1] === 'papers') return sendJSON(res, allPapers());
