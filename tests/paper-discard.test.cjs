@@ -53,10 +53,14 @@ describe('刪除論文', () => {
   });
 
   test('拿掉畫布引用、刪掉文獻、PDF 移進垃圾桶（SQLite）', t => {
-    const dir = makeTempDir(t);
+    // Windows 上要先關資料庫才能刪暫存資料夾
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'pj-discard-'));
     const root = path.join(dir, 'projects');
     const storage = openProjects(root);
-    t.after(() => storage.close());
+    t.after(() => {
+      storage.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
     const projects = storage.repository;
     const paper = seed(projects, root);
     const discard = createPaperDiscard({ projects, trashPaperDir: makeTrash(root, path.join(dir, 'trash')) });
