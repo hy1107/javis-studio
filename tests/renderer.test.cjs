@@ -111,6 +111,30 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   assert.match(find('#homeSectionsMount').textContent, /全部論文/);
   assert.match(find('#homeSectionsMount').textContent, /書櫃/);
   assert.match(find('#homeSectionsMount').textContent, /寫作 Skill/);
+  // 全部論文：依專案分組、可收合，並可直接刪除
+  const seedPaper = (rid, title, year) => {
+    const dir = path.join(root, 'projects', project.id, 'papers', rid);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'original.pdf'), '%PDF-1.4');
+    fs.writeFileSync(path.join(dir, 'paper.json'), JSON.stringify({ rid, pages: 1, addedAt: 1, meta: { title, year } }));
+  };
+  seedPaper('rkeep', '保留的論文', '2025');
+  seedPaper('rgone', '要刪的論文', '2023');
+  find('#homeBtn').click();
+  await waitUntil(() => find('[data-hpdel]') && window.document.querySelectorAll('.hpr').length === 2);
+  const groupKey = 'p:' + project.id;
+  assert.match(find(`[data-hpg="${groupKey}"]`).textContent, /畫布測試.*2 篇/);
+  find(`[data-hpg="${groupKey}"]`).click();
+  await waitUntil(() => window.document.querySelectorAll('.hpr').length === 0);
+  find(`[data-hpg="${groupKey}"]`).click();
+  await waitUntil(() => window.document.querySelectorAll('.hpr').length === 2);
+  const del = () => find(`[data-hpdel="${project.id}|rgone"]`);
+  del().click();
+  await waitUntil(() => del() && /確定刪除/.test(del().textContent));
+  del().click();
+  await waitUntil(() => window.document.querySelectorAll('.hpr').length === 1);
+  assert.equal(fs.existsSync(path.join(root, 'projects', project.id, 'papers', 'rgone')), false);
+  assert.match(find('.hpr').textContent, /保留的論文/);
   // 在 React 點子看板新增點子並點開 React 點子詳情頁
   await waitUntil(() => find('#idQ'));
   const idInput = find('#idQ');

@@ -34,6 +34,7 @@ import { createTeachingHandler } from './src/server/modules/teaching/routes.ts';
 import { createSkillsHandler } from './src/server/modules/skills/routes.ts';
 import { createNlmHandler } from './src/server/modules/nlm/routes.ts';
 import { createBackupRoutes } from './src/server/modules/backup/routes.ts';
+import { createPaperDiscard } from './src/server/modules/papers/discard.ts';
 
 export interface ElectronRuntime {
   app: {
@@ -1347,6 +1348,18 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     }
   }
 
+  /** PDF 資料夾移進垃圾桶；回傳把它搬回來的函式。 */
+  function trashPaperDir(pid: string, rid: string): (() => void) | null {
+    cancelPaper(pid, rid);
+    const dir = paperDir(pid, rid);
+    if (!fs.existsSync(dir)) return null;
+    fs.mkdirSync(TRASH, { recursive: true });
+    const dest = path.join(TRASH, `paper-${pid}-${rid}-${Date.now()}`);
+    fs.renameSync(dir, dest);
+    return () => { fs.renameSync(dest, dir); };
+  }
+  const discardPaper = createPaperDiscard({ projects, trashPaperDir });
+
   const paperRoutes = createPaperRoutes({
     paperDir,
     listPapers,
@@ -1355,11 +1368,7 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     readPaper,
     writePaper: (pid, rid, value) => { writePaper(pid, rid, value as PaperRecord); },
     remove(pid, rid) {
-      cancelPaper(pid, rid);
-      const dir = paperDir(pid, rid);
-      if (!fs.existsSync(dir)) return;
-      fs.mkdirSync(TRASH, { recursive: true });
-      fs.renameSync(dir, path.join(TRASH, `paper-${pid}-${rid}-${Date.now()}`));
+      trashPaperDir(pid, rid);
     },
     translate(pid, rid, body) {
       if (body.action === 'pause') return pausePaper(pid, rid);
@@ -1423,6 +1432,9 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     if (!ID_RE.test(rid || '')) return err(res, 404, '找不到');
     const d = paperDir(pid, rid);
     const act = p[5];
+    if (act === 'discard' && m === 'POST') {
+      try { return sendJSON(res, { ok: true, ...discardPaper(pid, rid) }); } catch (e) { return err(res, 500, '刪除失敗：' + errorMessage(e)); }
+    }
     if (act === 'pdf' && m === 'POST') {
       let buf: Buffer;
       try { buf = await readRaw(req, MAX_PDF + 1); } catch (e) { return err(res, 400, errorMessage(e)); }

@@ -1,0 +1,94 @@
+'use strict';
+
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+
+const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
+const { openProjects } = require('../src/infrastructure/database/sqlite-projects.ts');
+const { createPaperDiscard, stripRefFromTab } = require('../src/server/modules/papers/discard.ts');
+
+function makeTempDir(t) {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'pj-discard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function seed(projects, root) {
+  projects.saveMeta('p1', { name: 'LLM_REC' });
+  projects.saveItem('p1', 'refs', 'r1', { key: 'bao2023tallrec', title: 'TALLRec' });
+  projects.saveItem('p1', 'refs', 'r2', { key: 'other', title: 'Other' });
+  projects.saveItem('p1', 'tabs', 't1', {
+    name: 'A',
+    nodes: [{ id: 'n1', refs: ['r1', 'r2'] }, { id: 'n2', refs: ['r2'] }],
+    edges: [{ id: 'e1', refs: ['r1'] }],
+  });
+  projects.saveItem('p1', 'tabs', 't2', { name: 'B', nodes: [{ id: 'n3', refs: ['r2'] }], edges: [] });
+  const paper = path.join(root, 'p1', 'papers', 'r1');
+  fs.mkdirSync(paper, { recursive: true });
+  fs.writeFileSync(path.join(paper, 'paper.pdf'), 'pdf');
+  return paper;
+}
+
+function makeTrash(root, trash) {
+  return (pid, rid) => {
+    const dir = path.join(root, pid, 'papers', rid);
+    if (!fs.existsSync(dir)) return null;
+    fs.mkdirSync(trash, { recursive: true });
+    const dest = path.join(trash, `paper-${pid}-${rid}-1`);
+    fs.renameSync(dir, dest);
+    return () => fs.renameSync(dest, dir);
+  };
+}
+
+describe('刪除論文', () => {
+  test('stripRefFromTab 只拿掉指定論文', () => {
+    const out = stripRefFromTab({ nodes: [{ refs: ['a', 'b'] }], edges: [{ refs: ['a'] }] }, 'a');
+    assert.equal(out.removed, 2);
+    assert.deepEqual(out.tab.nodes[0].refs, ['b']);
+    assert.deepEqual(out.tab.edges[0].refs, []);
+    assert.equal(stripRefFromTab({ nodes: [{ refs: ['b'] }], edges: [] }, 'a'), null);
+  });
+
+  test('拿掉畫布引用、刪掉文獻、PDF 移進垃圾桶（SQLite）', t => {
+    const dir = makeTempDir(t);
+    const root = path.join(dir, 'projects');
+    const storage = openProjects(root);
+    t.after(() => storage.close());
+    const projects = storage.repository;
+    const paper = seed(projects, root);
+    const discard = createPaperDiscard({ projects, trashPaperDir: makeTrash(root, path.join(dir, 'trash')) });
+
+    assert.deepEqual(discard('p1', 'r1'), { unlinked: 2 });
+    assert.equal(projects.getItem('p1', 'refs', 'r1'), null);
+    assert.ok(projects.getItem('p1', 'refs', 'r2'));
+    const t1 = projects.getItem('p1', 'tabs', 't1');
+    assert.deepEqual(t1.nodes.map(n => n.refs), [['r2'], ['r2']]);
+    assert.deepEqual(t1.edges[0].refs, []);
+    assert.equal(fs.existsSync(paper), false);
+    assert.equal(fs.readdirSync(path.join(dir, 'trash')).length, 1);
+  });
+
+  test('中途失敗時全部還原', t => {
+    const dir = makeTempDir(t);
+    const root = path.join(dir, 'projects');
+    const projects = createProjectRepository(root);
+    const paper = seed(projects, root);
+    const before = projects.getItem('p1', 'tabs', 't1');
+    const failing = {
+      ...projects,
+      items: projects.items,
+      getItem: projects.getItem,
+      saveItem: projects.saveItem,
+      deleteItem: () => { throw new Error('磁碟錯誤'); },
+    };
+    const discard = createPaperDiscard({ projects: failing, trashPaperDir: makeTrash(root, path.join(dir, 'trash')) });
+
+    assert.throws(() => discard('p1', 'r1'), /磁碟錯誤/);
+    assert.ok(projects.getItem('p1', 'refs', 'r1'));
+    assert.deepEqual(projects.getItem('p1', 'tabs', 't1'), before);
+    assert.equal(fs.existsSync(path.join(paper, 'paper.pdf')), true);
+  });
+});

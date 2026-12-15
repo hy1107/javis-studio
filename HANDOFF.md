@@ -1,5 +1,13 @@
 # Javis Studio 2.0.0-beta.1 交接紀錄
 
+## 2026-12-15 · 分支 `feat/paper-delete-grouping`
+
+- **首頁「全部論文」可直接刪除論文**：每列滑過時出現「刪除」，按兩次確認。新增 `POST /api/projects/:pid/papers/:rid/discard`（`src/server/modules/papers/discard.ts`），一次完成拿掉畫布引用、刪除文獻條目、PDF 資料夾移進垃圾桶；任何一步失敗會還原已完成的步驟。原本 `DELETE /papers/:rid` 的搬移邏輯抽成 `trashPaperDir` 共用。
+- **全部論文可分組、收合與排序**：新增「依專案／依閱讀狀態／依年份／不分組」，預設依專案；群組標題可點擊收合，收合狀態與分組方式存在 `localStorage`（`pj-hp-group`、`pj-hp-collapsed`）。排序新增「年份（新到舊）」。
+- 驗證：`npm run typecheck`、`npm test`（77 項，含新增 `tests/paper-discard.test.cjs` 與 renderer 分組／收合／刪除流程）、`npm run build`、`npx playwright test`（2 項，0 pageerror）皆通過。
+- 尚待：被刪論文目前只能從資料夾 `data/trash/paper-*` 手動找回（30 天後自動清除），還沒有 UI 救回。
+
+
 2026-12-13 · 分支 `feat/v2-typescript` · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
