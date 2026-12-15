@@ -1,14 +1,34 @@
-# Javis Studio 2.0.0-beta.1 交接紀錄
+# Javis Studio 2.0.0-beta.3 交接紀錄
 
-## 2026-12-15 · 分支 `feat/paper-delete-grouping`
+## 2026-12-15 · 分支 `feat/paper-delete-grouping`（已合併 `feat/claude-mcp`，含 MCP 與 beta.2 修正）
 
 - **首頁「全部論文」可直接刪除論文**：每列滑過時出現「刪除」，按兩次確認。新增 `POST /api/projects/:pid/papers/:rid/discard`（`src/server/modules/papers/discard.ts`），一次完成拿掉畫布引用、刪除文獻條目、PDF 資料夾移進垃圾桶；任何一步失敗會還原已完成的步驟。原本 `DELETE /papers/:rid` 的搬移邏輯抽成 `trashPaperDir` 共用。
 - **全部論文可分組、收合與排序**：新增「依專案／依閱讀狀態／依年份／不分組」，預設依專案；群組標題可點擊收合，收合狀態與分組方式存在 `localStorage`（`pj-hp-group`、`pj-hp-collapsed`）。排序新增「年份（新到舊）」。
-- 驗證：`npm run typecheck`、`npm test`（77 項，含新增 `tests/paper-discard.test.cjs` 與 renderer 分組／收合／刪除流程）、`npm run build`、`npx playwright test`（2 項，0 pageerror）皆通過。
+- 驗證：`npm run typecheck`、`npm test`（合併後 95 項，含新增 `tests/paper-discard.test.cjs` 與 renderer 分組／收合／刪除流程）、`npm run build`、`npx playwright test`（合併後 3 項，0 pageerror）皆通過。
 - 尚待：被刪論文目前只能從資料夾 `data/trash/paper-*` 手動找回（30 天後自動清除），還沒有 UI 救回。
 
+---
 
-2026-12-13 · 分支 `feat/v2-typescript` · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
+2026-12-15 · 分支 `feat/claude-mcp`（從 main `c5f196c` 分出）· 加入 Claude 接口（MCP）
+
+## 本輪：Claude 接口（MCP）
+
+- **`mcp/javis-mcp.cjs`**：零依賴 stdio MCP 伺服器，19 個工具（總覽、週行程、行程增改刪、課程進度與週次修改、點子、專案、加入論文、稿件待改、搜尋）。以 App 內建 Electron 執行（`ELECTRON_RUN_AS_NODE=1`），使用者不用裝 Node.js；App 沒開時用 `open -g`（Mac）或直接啟動 exe（Windows）在背景打開。連接埠依序取 `JAVIS_PORT` → `JAVIS_SERVER_FILE`（App 啟動時寫入 `userData/server.json`，結束時刪除）→ 18765。打包時以 `extraResources` 放到 `Resources/mcp/`。
+- **`src/server/modules/agent/`**：`/api/agent/*`，寫入在伺服器端逐筆「讀取 → 修改 → 寫回」並用 zod 驗證；`schedule.ts` 移植自 `web/index.html` 的 `weekItems`／`tRange`。
+- **`src/server/changes.ts`**：Claude 寫入後經 `GET /api/changes`（SSE）通知畫面重新載入。`GET /api/teaching`、`/api/ideas`、`/api/projects/:pid/ms` 多回傳 `_rev`；畫面帶著比「Claude 最後一次寫入」更舊的 `_rev` 存檔時回 409，畫面重新載入並提醒（`web/index.html` 的 `claudeReload`）。沒帶 `_rev` 的請求維持原行為。`_rev` 不寫進檔案。
+- **選單「Claude → 連接 Claude 桌面版…」**（`src/main/desktop.ts`、`src/infrastructure/claude-desktop-config.ts`）：只增改 `mcpServers["javis-studio"]`，先備份為 `claude_desktop_config.json.bak-javis-<時間>`；設定檔壞掉時不修改，改提供「複製設定」。
+- **加入論文**：`POST /api/agent/projects/:pid/papers {src}` 沿用 `resolvePdf`／`savePdf`；先建文獻再下載，失敗時刪掉文獻與資料夾；同 arXiv 編號或同網址不重複加入；`pid=inbox` 時自動建立未分專案。畫面收到 `proj:<pid>` 通知後只併入新文獻（不覆蓋畫面上的既有文獻）。不自動翻譯。
+- **安全**：本機接口加上 Host 檢查（防 DNS rebinding），沿用原本的 Origin 檢查。
+
+驗證（Linux，Node 24.24、Xvfb）：`npm run typecheck` 0 錯誤；`npm test` **92/92**（新增 `agent`、`mcp`、`claude-desktop-config` 測試）；`npm run build` 成功；`npx playwright test` **3/3**（新增 Claude 接口 E2E：以 Electron Node 模式跑 MCP、畫面即時更新、衝突時不蓋掉 Claude 的修改），0 pageerror。
+
+尚待：Mac／Windows 打包版上實際連接 Claude 桌面版驗收（CI 的打包版 E2E 會跑到 MCP 測試，但腳本路徑用的是 repo 內的 `mcp/`）。
+
+---
+
+# 先前紀錄：2.0.0-beta.1
+
+2026-12-13 · 分支 `feat/v2-typescript`（已合併至 main） · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
 

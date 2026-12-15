@@ -1,7 +1,7 @@
 {
   "name": "javis-studio",
   "productName": "Javis Studio",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.3",
   "description": "研究、閱讀與教學的工作室",
   "main": "out/main/index.js",
   "author": "Javis Studio",

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ID_RE } from '../../validation.ts';
 import { readJSON, writeJSON } from '../../../infrastructure/storage/json-files.ts';
+import type { ChangeHub } from '../../changes.ts';
 
 const MAX_TEACHING_FILE_BYTES = 300 * 1024 * 1024;
 const DEFAULT_LINKINFO_TIMEOUT_MS = 7000;
@@ -27,6 +28,8 @@ export interface TeachingHandlerDeps {
   openPath?: ((filePath: string) => Promise<string>) | null;
   fetchImpl?: typeof fetch;
   linkInfoTimeoutMs?: number;
+  /** 變更通知（Claude 修改後讓畫面重新載入；沒給就不檢查） */
+  changes?: ChangeHub | null;
 }
 
 export type TeachingRouteHandler = (
@@ -139,7 +142,11 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
     openPath = null,
     fetchImpl,
     linkInfoTimeoutMs,
+    changes = null,
   } = deps;
+  const withRev = (key: string, data: object) => (changes ? { ...data, _rev: changes.rev(key) } : data);
+  const stale = (key: string, body: unknown) =>
+    !!changes && changes.isStale(key, body && typeof body === 'object' ? (body as { _rev?: unknown })._rev : undefined);
 
   const teachFile = path.join(dataDir, 'teaching.json');
   const ideasFile = path.join(dataDir, 'ideas.json');
@@ -148,7 +155,7 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
   return async function handleTeaching(req, res, u, p, m) {
     if (p[1] === 'ideas' && p.length === 2) {
       if (m === 'GET') {
-        sendJSON(res, readJSON(ideasFile) || { ideas: [] });
+        sendJSON(res, withRev('ideas', (readJSON(ideasFile) as object | null) || { ideas: [] }));
         return true;
       }
       if (m === 'PUT') {
@@ -164,7 +171,12 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
           err(res, 400, '格式錯誤');
           return true;
         }
+        if (stale('ideas', body)) {
+          sendJSON(res, { error: 'Claude 剛剛修改了點子，請重新載入後再改一次', conflict: true }, 409);
+          return true;
+        }
         writeJSON(ideasFile, { ideas: data.ideas, updatedAt: Date.now() });
+        changes?.bump('ideas', 'ui');
         sendJSON(res, { ok: true });
         return true;
       }
@@ -246,7 +258,7 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
 
     if (p[1] === 'teaching' && p.length === 2) {
       if (m === 'GET') {
-        sendJSON(res, readJSON(teachFile) || { schools: [], terms: [], courses: [], events: [] });
+        sendJSON(res, withRev('teaching', (readJSON(teachFile) as object | null) || { schools: [], terms: [], courses: [], events: [] }));
         return true;
       }
       if (m === 'PUT') {
@@ -264,6 +276,10 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
           err(res, 400, '格式錯誤');
           return true;
         }
+        if (stale('teaching', body)) {
+          sendJSON(res, { error: 'Claude 剛剛修改了教學資料，請重新載入後再改一次', conflict: true }, 409);
+          return true;
+        }
         writeJSON(teachFile, {
           schools: Array.isArray(data.schools) ? data.schools : [],
           terms: data.terms,
@@ -271,6 +287,7 @@ export function createTeachingHandler(deps: TeachingHandlerDeps): TeachingRouteH
           events: Array.isArray(data.events) ? data.events : [],
           updatedAt: Date.now(),
         });
+        changes?.bump('teaching', 'ui');
         sendJSON(res, { ok: true });
         return true;
       }

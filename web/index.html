@@ -1917,7 +1917,7 @@ let ID=null,IV={open:null},msDue=[],wkOff=(()=>{try{return localStorage.getItem(
 const IST={idea:'點子',eval:'評估中',plan:'規劃中',done:'已開專案',park:'先放著'};
 const ISRC={read:'讀論文／書',class:'上課',meet:'和老師討論',self:'自己想到'};
 async function loadIdeas(){try{ID=await apiJ('GET','/api/ideas')}catch(_){ID={ideas:[]}}ID.ideas=ID.ideas||[]}
-function idSave(){clearTimeout(idSave.t);idSave.t=setTimeout(()=>apiJ('PUT','/api/ideas',ID).catch(()=>toast('點子儲存失敗，請再試一次')),300)}
+function idSave(){clearTimeout(idSave.t);idSave.p=1;idSave.t=setTimeout(()=>{idSave.p=0;apiJ('PUT','/api/ideas',ID).catch(e=>e.conflict?claudeReload('ideas',1):toast('點子儲存失敗，請再試一次'))},300)}
 const idOf=id=>(ID&&ID.ideas||[]).find(x=>x.id===id);
 function newIdea(title,extra){const x={id:uid('i'),title:String(title||'').trim().slice(0,200),desc:'',tags:[],src:{kind:'self',text:''},st:'idea',at:Date.now(),upd:Date.now(),rq:{bg:'',gap:'',q:'',contrib:''},notes:'',clips:[],reading:[],...(extra||{})};ID.ideas.unshift(x);idSave();return x}
 /* 主頁：本週行程（已遷移至 src/renderer/features/teaching/WeekStripView.tsx） */
@@ -2005,7 +2005,7 @@ const TDS={todo:'未處理',doing:'處理中',done:'已修改',skip:'不改'};
 const MTG={face:'面談',online:'線上',mail:'Email',other:'其他'};
 const msURL=a=>`/api/projects/${enc(P.meta.id)}/ms${a?'/'+a:''}`;
 async function msLoad(){if(MS&&MSpid===P.meta.id)return;MS=null;MSpid=P.meta.id;try{MS=await apiJ('GET',msURL())}catch(_){MS={}}['docs','versions','meetings','todos','slides'].forEach(k=>MS[k]=MS[k]||[]);if(!msDoc||!MS.docs.some(d=>d.id===msDoc))msDoc=(MS.docs[0]||{}).id||null}
-function msSave(){clearTimeout(msSave.t);const pid=MSpid,data=MS;msSave.t=setTimeout(()=>apiJ('PUT',`/api/projects/${enc(pid)}/ms`,data).catch(()=>toast('稿件資料儲存失敗，請再試一次')),300)}
+function msSave(){clearTimeout(msSave.t);const pid=MSpid,data=MS;msSave.p=1;msSave.t=setTimeout(()=>{msSave.p=0;apiJ('PUT',`/api/projects/${enc(pid)}/ms`,data).catch(e=>e.conflict?claudeReload('ms:'+pid,1):toast('稿件資料儲存失敗，請再試一次'))},300)}
 const msVs=d=>MS.versions.filter(v=>v.doc===d).sort((a,b)=>(a.no||0)-(b.no||0));
 const msV=id=>MS.versions.find(v=>v.id===id);
 const msVname=v=>v?`v${v.no}${v.name?' '+v.name:''}`:'';
@@ -2998,7 +2998,7 @@ function tRange(t){let a=null,b=null;const ext=(x,y)=>{if(!a||x<a)a=x;if(!b||y>b
 const tSort=(x,y)=>tRange(y)[0]-tRange(x)[0]||String(y.name).localeCompare(String(x.name),'zh-Hant',{numeric:true});
 function termNow(){const ts=TD.terms,n=today0();return ts.find(t=>{const[a,b]=tRange(t);return n>=a&&n<=b})||[...ts].sort(tSort)[0]||null}
 const tMaxW=(t,c)=>Math.max(c?cWeeks(t,c):(+t.weeks||17),...Object.keys((c&&c.weeks)||{}).map(Number).filter(n=>{const x=c.weeks[n];return x&&(x.topic||x.mat||x.hw||x.note||(x.slides||[]).length)}),0);
-function tSave(){clearTimeout(tSave.t);tSave.t=setTimeout(()=>apiJ('PUT','/api/teaching',TD).catch(()=>toast('教學資料儲存失敗，請再試一次')),400)}
+function tSave(){clearTimeout(tSave.t);tSave.p=1;tSave.t=setTimeout(()=>{tSave.p=0;apiJ('PUT','/api/teaching',TD).catch(e=>e.conflict?claudeReload('teaching',1):toast('教學資料儲存失敗，請再試一次'))},400)}
 async function loadTeach(){try{TD=await apiJ('GET','/api/teaching')}catch(_){TD={schools:[],terms:[],courses:[]}}TD.schools=TD.schools||[];TD.terms=TD.terms||[];TD.courses=TD.courses||[];TD.events=TD.events||[];TD.terms.forEach(t=>{t.ss=t.ss||{};const o=t.off||{};if(t.start&&Object.keys(o).some(k=>/^\d+$/.test(k))){const n={};Object.entries(o).forEach(([k,v])=>{n[/^\d+$/.test(k)?iso(addD(termMon(t),(+k-1)*7)):k]=v});t.off=n}});if(!TV.term||!tTerm(TV.term)){const t=termNow();TV.term=t&&t.id}}
 function setHomeMode(m){homeMode=m;try{localStorage.setItem('pj-hmode',m)}catch(_){}TV.course=null;renderTop();if(m==='teach'&&!TD)loadTeach().then(renderHome);else renderHome()}
 const tAuto=ta=>{ta.style.height='32px';ta.style.height=Math.min(200,ta.scrollHeight+2)+'px'};
@@ -3260,6 +3260,29 @@ $('#home').addEventListener('keydown',e=>{if(homeMode!=='teach')return;const c=e
 
 $('#hSw').addEventListener('click',e=>{const b=e.target.closest('[data-hm]');if(b&&b.dataset.hm!==homeMode)setHomeMode(b.dataset.hm)});
 
+/* ---------- Claude（MCP）改了資料：重新載入 ----------
+   伺服器在 Claude 寫入後送出 /api/changes 事件。畫面還有沒存的修改時先不載入，
+   等存檔時伺服器回 409，再重新載入並提醒。對話框開著時，等關掉再載入。 */
+const claudeWait=new Set();
+async function claudeReload(key,lost){
+ if(!lost&&ov.classList.contains('on')){claudeWait.add(key);return}
+ const home=!P&&!opening;
+ if(key==='teaching'){if(!TD&&!lost)return;TD=null;await loadTeach();if(home)renderHome()}
+ else if(key==='ideas'){if(!ID&&!lost)return;await loadIdeas();if(home)renderHome()}
+ else if(key.startsWith('ms:')){const pid=key.slice(3);try{msDue=await apiJ('GET','/api/ms-due')}catch(_){}
+  if(MSpid===pid){MS=null;MSpid=null;if(P&&P.meta.id===pid&&view==='ms'){await msLoad();renderMs()}}else if(!lost&&!home)return;if(home)renderHome()}
+ else if(key.startsWith('proj:')){const pid=key.slice(4);
+  // Claude 加了論文：把新的文獻併進目前開著的專案（不動已在畫面上的文獻），再更新 PDF 狀態
+  if(P&&P.meta.id===pid){try{const d=await store.load(pid);Object.entries(d.refs||{}).forEach(([id,r])=>{if(!P.refs[id])P.refs[id]=r})}catch(_){return}
+   await loadPapers();if(P&&P.meta.id===pid){renderTop();renderTabs();if(view==='papers')renderShelf();else if(typeof libRender==='function')libRender()}}
+  else if(home){try{await refreshHome()}catch(_){}}
+  toast('Claude 加了論文');return}
+ else return;
+ const nm=key==='teaching'?'教學資料':key==='ideas'?'點子':'稿件待改';
+ toast(lost?`Claude 剛剛也改了${nm}，已重新載入。你最後一個修改沒有存到，請再改一次`:`Claude 更新了${nm}`)}
+{const cm=closeModal;closeModal=function(){cm();const ks=[...claudeWait];claudeWait.clear();ks.forEach(k=>claudeReload(k))}}
+if(LOCAL&&window.EventSource){try{const es=new EventSource('/api/changes');es.onmessage=e=>{let ev;try{ev=JSON.parse(e.data)}catch(_){return}if(!ev||ev.by!=='agent')return;
+ const pend=ev.key==='teaching'?tSave.p:ev.key==='ideas'?idSave.p:ev.key===('ms:'+MSpid)?msSave.p:0;if(!pend)claudeReload(ev.key)}}catch(_){}}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(P)wires()});
 init();
 }

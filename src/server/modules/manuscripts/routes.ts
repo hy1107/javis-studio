@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJSON, writeJSON, listDir } from '../../../infrastructure/storage/json-files.ts';
 import { ID_RE as DEFAULT_ID_RE } from '../../validation.ts';
+import type { ChangeHub } from '../../changes.ts';
 
 const MAX_MS_FILE_BYTES = 200 * 1024 * 1024;
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -25,6 +26,8 @@ export interface ManuscriptHandlerDeps {
   parseDocx?: (buf: Buffer) => unknown;
   openFile?: ((filePath: string) => Promise<string>) | null;
   tmpDir?: string;
+  /** 變更通知（Claude 修改後讓畫面重新載入；沒給就不檢查） */
+  changes?: ChangeHub | null;
 }
 
 interface ManuscriptDoc {
@@ -100,6 +103,7 @@ export function createManuscriptHandler(
     parseDocx,
     openFile = null,
     tmpDir = os.tmpdir(),
+    changes = null,
   } = deps;
 
   /**
@@ -119,7 +123,8 @@ export function createManuscriptHandler(
       return true;
     }
     if (p.length === 4 && m === 'GET') {
-      sendJSON(res, readJSON(MF) || { docs: [], versions: [], meetings: [], todos: [] });
+      const data = (readJSON(MF) as object | null) || { docs: [], versions: [], meetings: [], todos: [] };
+      sendJSON(res, changes ? { ...data, _rev: changes.rev('ms:' + pid) } : data);
       return true;
     }
     if (p.length === 4 && m === 'PUT') {
@@ -134,6 +139,10 @@ export function createManuscriptHandler(
         err(res, 400, '格式錯誤');
         return true;
       }
+      if (changes?.isStale('ms:' + pid, body._rev)) {
+        sendJSON(res, { error: 'Claude 剛剛修改了這個專案的稿件資料，請重新載入後再改一次', conflict: true }, 409);
+        return true;
+      }
       writeJSON(MF, {
         docs: body.docs || [],
         versions: body.versions,
@@ -142,6 +151,7 @@ export function createManuscriptHandler(
         slides: Array.isArray(body.slides) ? body.slides : [],
         updatedAt: Date.now(),
       });
+      changes?.bump('ms:' + pid, 'ui');
       sendJSON(res, { ok: true });
       return true;
     }
