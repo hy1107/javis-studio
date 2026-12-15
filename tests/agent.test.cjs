@@ -179,3 +179,30 @@ test('網址主機名稱不是本機時拒絕（防 DNS rebinding）', async () 
     assert.equal(status, code, host);
   }
 });
+
+test('畫面重新載入（連線已關）時送通知或 ping 不會讓 App 當掉', async () => {
+  const http = require('node:http');
+  const hub = createChangeHub({ heartbeatMs: 20 });
+  const srv = http.createServer((req, res) => hub.stream(req, res));
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const crashes = [];
+  const onErr = e => crashes.push(e);
+  process.on('uncaughtException', onErr);
+  try {
+    for (let i = 0; i < 5; i++) {
+      await new Promise(resolve => {
+        const req = http.get({ host: '127.0.0.1', port: srv.address().port, path: '/' }, res => {
+          res.once('data', () => { req.destroy(); hub.bump('teaching', 'agent'); setTimeout(resolve, 60); });
+        });
+        req.on('error', () => {});
+      });
+    }
+    hub.bump('ideas', 'agent');
+    await new Promise(r => setTimeout(r, 80));
+    assert.deepEqual(crashes, []);
+  } finally {
+    process.off('uncaughtException', onErr);
+    hub.close();
+    srv.close();
+  }
+});

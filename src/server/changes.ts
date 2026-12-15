@@ -63,20 +63,28 @@ export function createChangeHub(options?: { heartbeatMs?: number; now?: () => nu
     return () => { listeners.delete(listener); };
   }
 
+  // 連線已關（例如畫面重新載入）時不能再寫，否則 ServerResponse 會丟出沒人接的 error，讓整個 App 結束
+  const safeWrite = (res: ServerResponse, chunk: string) => {
+    if (res.destroyed || res.writableEnded) return;
+    try { res.write(chunk); } catch { /* 連線剛好斷了 */ }
+  };
+
   function stream(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store',
       Connection: 'keep-alive',
     });
-    res.write(': javis\n\n');
+    safeWrite(res, ': javis\n\n');
     streams.add(res);
-    const off = subscribe(ev => { res.write(`data: ${JSON.stringify(ev)}\n\n`); });
+    const off = subscribe(ev => safeWrite(res, `data: ${JSON.stringify(ev)}\n\n`));
     const done = () => { off(); streams.delete(res); };
     req.on('close', done);
     res.on('close', done);
+    res.on('error', done);
+    req.on('error', done);
     if (!timer) {
-      timer = setInterval(() => { for (const s of streams) s.write(': ping\n\n'); }, options?.heartbeatMs ?? 25000);
+      timer = setInterval(() => { for (const s of streams) safeWrite(s, ': ping\n\n'); }, options?.heartbeatMs ?? 25000);
       timer.unref?.();
     }
   }
@@ -84,7 +92,7 @@ export function createChangeHub(options?: { heartbeatMs?: number; now?: () => nu
   function close() {
     if (timer) clearInterval(timer);
     timer = null;
-    for (const s of streams) s.end();
+    for (const s of streams) { try { s.end(); } catch { /* 已關 */ } }
     streams.clear();
     listeners.clear();
   }
