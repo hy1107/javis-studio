@@ -1,6 +1,24 @@
-# Javis Studio 2.0.0-beta.1 交接紀錄
+# Javis Studio 2.0.0-beta.2 交接紀錄
 
-2026-12-13 · 分支 `feat/v2-typescript` · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
+2026-12-15 · 分支 `feat/claude-mcp`（從 main `c5f196c` 分出）· 加入 Claude 接口（MCP）
+
+## 本輪：Claude 接口（MCP）
+
+- **`mcp/javis-mcp.cjs`**：零依賴 stdio MCP 伺服器，18 個工具（總覽、週行程、行程增改刪、課程進度與週次修改、點子、專案、稿件待改、搜尋）。以 App 內建 Electron 執行（`ELECTRON_RUN_AS_NODE=1`），使用者不用裝 Node.js；App 沒開時用 `open -g`（Mac）或直接啟動 exe（Windows）在背景打開。連接埠依序取 `JAVIS_PORT` → `JAVIS_SERVER_FILE`（App 啟動時寫入 `userData/server.json`，結束時刪除）→ 18765。打包時以 `extraResources` 放到 `Resources/mcp/`。
+- **`src/server/modules/agent/`**：`/api/agent/*`，寫入在伺服器端逐筆「讀取 → 修改 → 寫回」並用 zod 驗證；`schedule.ts` 移植自 `web/index.html` 的 `weekItems`／`tRange`。
+- **`src/server/changes.ts`**：Claude 寫入後經 `GET /api/changes`（SSE）通知畫面重新載入。`GET /api/teaching`、`/api/ideas`、`/api/projects/:pid/ms` 多回傳 `_rev`；畫面帶著比「Claude 最後一次寫入」更舊的 `_rev` 存檔時回 409，畫面重新載入並提醒（`web/index.html` 的 `claudeReload`）。沒帶 `_rev` 的請求維持原行為。`_rev` 不寫進檔案。
+- **選單「Claude → 連接 Claude 桌面版…」**（`src/main/desktop.ts`、`src/infrastructure/claude-desktop-config.ts`）：只增改 `mcpServers["javis-studio"]`，先備份為 `claude_desktop_config.json.bak-javis-<時間>`；設定檔壞掉時不修改，改提供「複製設定」。
+- **安全**：本機接口加上 Host 檢查（防 DNS rebinding），沿用原本的 Origin 檢查。
+
+驗證（Linux，Node 24.24、Xvfb）：`npm run typecheck` 0 錯誤；`npm test` **90/90**（新增 `agent`、`mcp`、`claude-desktop-config` 測試）；`npm run build` 成功；`npx playwright test` **3/3**（新增 Claude 接口 E2E：以 Electron Node 模式跑 MCP、畫面即時更新、衝突時不蓋掉 Claude 的修改），0 pageerror。
+
+尚待：Mac／Windows 打包版上實際連接 Claude 桌面版驗收（CI 的打包版 E2E 會跑到 MCP 測試，但腳本路徑用的是 repo 內的 `mcp/`）。
+
+---
+
+# 先前紀錄：2.0.0-beta.1
+
+2026-12-13 · 分支 `feat/v2-typescript`（已合併至 main） · 最新進度已推進至 `847d38a`（後端全量 TypeScript 遷移與 macOS 開發版 Dock 圖示修正）
 
 目前可在 Apple Silicon Mac 試用。未合併至 main，也未對外發布。P0 資料一致性、P1 模組拆分、後端全量 TypeScript 遷移與 `electron-vite` 整合、React 頁面遷移及桌面 E2E 均已完成並通過驗證。
 
