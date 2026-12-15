@@ -32,7 +32,7 @@ function call(method, url, body) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = http.request({
-      host: HOST, port: port(), method, path: url, timeout: 20000,
+      host: HOST, port: port(), method, path: url, timeout: method === 'POST' && /\/papers$/.test(url) ? 180000 : 20000,
       headers: { 'X-Javis-Client': 'mcp', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) },
     }, res => {
       const chunks = [];
@@ -288,6 +288,23 @@ const tools = [
     run: a => api('GET', '/api/agent/projects/' + enc(a.projectId)),
   },
   {
+    name: 'javis_add_paper',
+    title: '加入論文',
+    description: '把一篇論文加進 Javis Studio 某個專案的論文書架：用 arXiv 編號、DOI 或論文網址（arXiv、OpenReview、ACL Anthology、有公開版本的 DOI）下載 PDF，建立文獻並自動填上標題、作者、年份。不知道放哪個專案時，projectId 給 "inbox"（未分專案）。一次加一篇，要加多篇就呼叫多次。同一篇已經在專案裡時不會重複加入。需要訂閱的論文下載不到，請使用者從學校下載 PDF 後在 App 裡加入。加入後不會自動翻譯，使用者可以在閱讀器裡開始翻譯。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: '專案 id（javis_list_projects 取得），或 "inbox"' },
+        src: { type: 'string', description: 'arXiv 編號（例如 2305.00447）、DOI（10.xxxx/…）或論文網址' },
+        title: { type: 'string', description: '標題（選填；不給會自動從 arXiv 或 PDF 讀）' },
+        note: { type: 'string', description: '文獻備註（選填），例如為什麼要讀這篇' },
+      },
+      required: ['projectId', 'src'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    run: a => api('POST', `/api/agent/projects/${enc(a.projectId)}/papers`, pick(a, ['src', 'title', 'note'])),
+  },
+  {
     name: 'javis_list_todos',
     title: '稿件待改清單',
     description: '列出所有專案的稿件待改事項，依預計完成日排序。預設只列未處理與處理中的。',
@@ -343,6 +360,7 @@ const INSTRUCTIONS = [
   'Javis Studio 是使用者自己的研究、閱讀與教學工作室（桌面 App）。這些工具直接讀寫 App 裡的資料。',
   '先用 javis_overview 了解今天日期、學期與本週行程。日期用 YYYY-MM-DD，時間用 24 小時制 HH:MM。',
   '新增或修改前，先用讀取工具確認 id；刪除行程前先跟使用者確認。改完後 App 畫面會自動更新。',
+  '要把論文放進 Javis 時用 javis_add_paper，一篇一次，優先給 arXiv 編號或 DOI。',
   '回覆使用者時用繁體中文（台灣用語）。',
 ].join('\n');
 

@@ -21,6 +21,18 @@ export interface AgentProjects {
   list(): Record<string, unknown>[];
   getMeta(id: string): unknown;
   load(id: string): { meta: unknown; tabs: Record<string, object>; refs: Record<string, object> } | null;
+  items(projectId: string, collection: 'refs'): Record<string, object>;
+  saveItem(projectId: string, collection: 'refs', id: string, item: object): boolean;
+  deleteItem(projectId: string, collection: 'refs', id: string): void;
+}
+
+/** 加入論文：用 App 原本的「arXiv／DOI／網址下載 PDF」功能 */
+export interface AgentPapers {
+  inboxId: string;
+  ensureInbox(): string;
+  resolvePdf(src: string): Promise<{ buf: Buffer; source: string; meta?: Record<string, string> | null }>;
+  savePdf(pid: string, rid: string, buf: Buffer, source: string): Promise<{ pages?: number; found?: Record<string, unknown> | null } & Record<string, unknown>>;
+  removePaper(pid: string, rid: string): void;
 }
 
 export interface AgentDeps {
@@ -29,6 +41,7 @@ export interface AgentDeps {
   projects: AgentProjects;
   changes: ChangeHub;
   allPapers: () => Array<Record<string, unknown>>;
+  papers?: AgentPapers;
   readBody: (req: IncomingMessage) => Promise<Record<string, unknown>>;
   sendJSON: (res: ServerResponse, obj: unknown, code?: number) => void;
   err: (res: ServerResponse, code: number, msg: string) => void;
@@ -94,6 +107,24 @@ const todoPatch = z.object({
   due: z.union([z.literal(''), dateStr]),
   reply: str(4000),
 }).partial().strict();
+
+const paperAdd = z.object({
+  src: str(2000).min(1, '請給 arXiv 編號、DOI 或論文網址'),
+  title: str(500).optional(),
+  note: str(4000).optional(),
+}).strict();
+
+/** 和畫面的 genKey 相同：第一作者姓＋年份＋標題第一個有意義的字 */
+function genKey(m: { authors?: string; year?: string; title?: string }, taken: Set<string>): string {
+  const last = (String(m.authors || '').split(/;|,| and /)[0] || '').trim().split(/\s+/).pop() || 'paper';
+  const w = (String(m.title || '').toLowerCase().match(/[a-z]{4,}/g) || []).find(x => !/^(with|from|that|this|towards|using|large|model|models|language)$/.test(x)) || '';
+  const base = (last.normalize('NFKD').replace(/[^\w]/g, '').toLowerCase() || 'paper') + (m.year || '') + w;
+  let k = base;
+  let i = 2;
+  while (taken.has(k)) k = base + String.fromCharCode(95 + i++);
+  return k;
+}
+const arxivId = (s: string) => (/(\d{4}\.\d{4,5})/.exec(s) || [])[1] || '';
 
 const weekPatch = z.object({
   topic: str(500),
@@ -365,6 +396,7 @@ export function createAgentHandler(deps: AgentDeps) {
     }
     if (r[0] === 'projects' && ID_RE.test(r[1] || '')) {
       const pid = r[1];
+      if (deps.papers && pid === deps.papers.inboxId && r[2] === 'papers') deps.papers.ensureInbox();
       if (!projects.exists(pid)) { err(res, 404, '沒有這個專案'); return true; }
       if (m === 'GET' && r.length === 2) {
         const pr = projects.load(pid);
@@ -382,6 +414,56 @@ export function createAgentHandler(deps: AgentDeps) {
           references: Object.values(pr?.refs || {}).length,
           manuscripts: ms.docs.map(d => ({ docId: d.id, title: d.title || '', versions: ms.versions.filter(v => isRecord(v) && v.doc === d.id).length })),
           todos: ms.todos.filter(isRecord).map(x => todoView(pid, ms, x)),
+        });
+        return true;
+      }
+      if (r[2] === 'papers' && m === 'POST' && r.length === 3) {
+        const pp = deps.papers;
+        if (!pp) { err(res, 400, '這個環境不能加入論文'); return true; }
+        const b = await body(req, res, paperAdd);
+        if (!b) return true;
+        const refs = projects.items(pid, 'refs') as Record<string, Record<string, unknown>>;
+        // 已經有同一篇（同 arXiv 編號或同網址）就不重複下載
+        const ax = arxivId(b.src);
+        const dup = Object.values(refs).find(x => (ax && arxivId(String(x.link || '') + ' ' + String(x.key || '').replace(/^arxiv(\d{4})(\d+)/, '$1.$2')) === ax) || (!!x.link && x.link === b.src));
+        if (dup) {
+          send(res, { ok: true, already: true, paper: { projectId: pid, paperId: dup.id, title: dup.title || '', authors: dup.authors || '', year: dup.year || '', key: dup.key || '' } });
+          return true;
+        }
+        const rid = uid('r');
+        const k0 = ax ? 'arxiv' + ax.replace('.', '') : 'paper' + now().toString(36).slice(-4);
+        const link = /^https?:/.test(b.src) ? b.src : /^10\./.test(b.src) ? 'https://doi.org/' + b.src : '';
+        const ref: Record<string, unknown> = {
+          id: rid, key: k0, title: b.title || '', authors: '', year: '', venue: '', link, note: b.note || '',
+          publisher: '', rank: '', rankSrc: '', cites: '', src: 'claude',
+          autoMeta: { key: k0, title: b.title || '', authors: '', year: '', venue: '' },
+        };
+        projects.saveItem(pid, 'refs', rid, ref);
+        let saved;
+        let meta: Record<string, unknown> | null = null;
+        try {
+          const got = await pp.resolvePdf(b.src);
+          saved = await pp.savePdf(pid, rid, got.buf, got.source);
+          meta = (got.meta || saved.found || null) as Record<string, unknown> | null;
+        } catch (e) {
+          projects.deleteItem(pid, 'refs', rid);
+          try { pp.removePaper(pid, rid); } catch { /* 沒有檔案 */ }
+          err(res, 400, e instanceof Error ? e.message : String(e));
+          return true;
+        }
+        if (meta) {
+          for (const f of ['title', 'authors', 'year', 'venue'] as const) {
+            if (meta[f] && (!ref[f] || f !== 'title')) ref[f] = String(meta[f]);
+          }
+          if (meta.link && !ref.link) ref.link = String(meta.link);
+          if (meta.title || meta.authors) ref.key = genKey(ref as { authors?: string; year?: string; title?: string }, new Set(Object.values(refs).map(x => String(x.key || ''))));
+          ref.autoMeta = { key: ref.key, title: ref.title, authors: ref.authors, year: ref.year, venue: ref.venue };
+          projects.saveItem(pid, 'refs', rid, ref);
+        }
+        changes.bump('proj:' + pid, 'agent');
+        send(res, {
+          ok: true,
+          paper: { projectId: pid, project: projectName(pid), paperId: rid, key: ref.key, title: ref.title || '', authors: ref.authors || '', year: ref.year || '', venue: ref.venue || '', pages: saved.pages || 0, abstract: meta?.abstract || '' },
         });
         return true;
       }

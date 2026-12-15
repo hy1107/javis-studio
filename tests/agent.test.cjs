@@ -206,3 +206,46 @@ test('畫面重新載入（連線已關）時送通知或 ping 不會讓 App 當
     srv.close();
   }
 });
+
+test('加入論文：用 arXiv 編號下載 PDF、填上標題作者、不重複加入、下載失敗不留空文獻', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  doc.addPage();
+  const pdf = Buffer.from(await doc.save());
+  const atom = `<feed><entry><title>TALLRec: An Effective and Efficient Tuning Framework</title><published>2023-04-30T00:00:00Z</published>
+    <summary>Align LLM with recommendation.</summary><author><name>Keqin Bao</name></author><author><name>Jizhi Zhang</name></author></entry></feed>`;
+  const realFetch = global.fetch;
+  const asked = [];
+  global.fetch = async url => {
+    url = String(url);
+    asked.push(url);
+    const body = url.includes('export.arxiv.org') ? Buffer.from(atom) : url.includes('arxiv.org/pdf/2305.00447') ? pdf : Buffer.from('not found');
+    return new Response(body, { status: body === pdf || url.includes('export') ? 200 : 404, headers: { 'content-type': url.includes('pdf') ? 'application/pdf' : 'application/atom+xml' } });
+  };
+  try {
+    const r = await request('POST', '/api/agent/projects/p1/papers', { src: 'https://arxiv.org/abs/2305.00447', note: 'Yes/No 兩階段' });
+    assert.equal(r.paper.title, 'TALLRec: An Effective and Efficient Tuning Framework');
+    assert.equal(r.paper.authors, 'Keqin Bao; Jizhi Zhang');
+    assert.equal(r.paper.year, '2023');
+    assert.equal(r.paper.pages, 2);
+    assert.equal(r.paper.key, 'bao2023tallrec');
+    const proj = await request('GET', '/api/agent/projects/p1');
+    assert.equal(proj.references, 1);
+    assert.equal(proj.papers[0].title, 'TALLRec: An Effective and Efficient Tuning Framework');
+
+    const again = await request('POST', '/api/agent/projects/p1/papers', { src: '2305.00447' });
+    assert.equal(again.already, true);
+    assert.equal(again.paper.paperId, r.paper.paperId);
+
+    const fail = await request('POST', '/api/agent/projects/p1/papers', { src: '2401.99999' }, 400);
+    assert.match(fail.error, /arXiv/);
+    assert.equal((await request('GET', '/api/agent/projects/p1')).references, 1, '下載失敗不留下空的文獻');
+
+    // 放進「未分專案」：沒有時自動建立
+    const inbox = await request('POST', '/api/agent/projects/inbox/papers', { src: 'arXiv:2305.00447' });
+    assert.equal(inbox.paper.projectId, 'inbox');
+  } finally {
+    global.fetch = realFetch;
+  }
+});

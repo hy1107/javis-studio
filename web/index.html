@@ -3263,6 +3263,12 @@ async function claudeReload(key,lost){
  else if(key==='ideas'){if(!ID&&!lost)return;await loadIdeas();if(home)renderHome()}
  else if(key.startsWith('ms:')){const pid=key.slice(3);try{msDue=await apiJ('GET','/api/ms-due')}catch(_){}
   if(MSpid===pid){MS=null;MSpid=null;if(P&&P.meta.id===pid&&view==='ms'){await msLoad();renderMs()}}else if(!lost&&!home)return;if(home)renderHome()}
+ else if(key.startsWith('proj:')){const pid=key.slice(4);
+  // Claude 加了論文：把新的文獻併進目前開著的專案（不動已在畫面上的文獻），再更新 PDF 狀態
+  if(P&&P.meta.id===pid){try{const d=await store.load(pid);Object.entries(d.refs||{}).forEach(([id,r])=>{if(!P.refs[id])P.refs[id]=r})}catch(_){return}
+   await loadPapers();if(P&&P.meta.id===pid){renderTop();renderTabs();if(view==='papers')renderShelf();else if(typeof libRender==='function')libRender()}}
+  else if(home){try{await refreshHome()}catch(_){}}
+  toast('Claude 加了論文');return}
  else return;
  const nm=key==='teaching'?'教學資料':key==='ideas'?'點子':'稿件待改';
  toast(lost?`Claude 剛剛也改了${nm}，已重新載入。你最後一個修改沒有存到，請再改一次`:`Claude 更新了${nm}`)}

@@ -1645,6 +1645,13 @@ ${n === 1 ? '- In "meta", give the paper title, its Traditional Chinese translat
     projects,
     changes,
     allPapers: () => allPapers() as Array<Record<string, unknown>>,
+    papers: {
+      inboxId: INBOX,
+      ensureInbox,
+      resolvePdf: src => resolvePdf(src),
+      savePdf: (pid, rid, buf, source) => savePdf(pid, rid, buf, source) as never,
+      removePaper: (pid, rid) => { cancelPaper(pid, rid); fs.rmSync(paperDir(pid, rid), { recursive: true, force: true }); },
+    },
     readBody,
     sendJSON,
     err,

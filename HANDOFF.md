@@ -4,13 +4,14 @@
 
 ## 本輪：Claude 接口（MCP）
 
-- **`mcp/javis-mcp.cjs`**：零依賴 stdio MCP 伺服器，18 個工具（總覽、週行程、行程增改刪、課程進度與週次修改、點子、專案、稿件待改、搜尋）。以 App 內建 Electron 執行（`ELECTRON_RUN_AS_NODE=1`），使用者不用裝 Node.js；App 沒開時用 `open -g`（Mac）或直接啟動 exe（Windows）在背景打開。連接埠依序取 `JAVIS_PORT` → `JAVIS_SERVER_FILE`（App 啟動時寫入 `userData/server.json`，結束時刪除）→ 18765。打包時以 `extraResources` 放到 `Resources/mcp/`。
+- **`mcp/javis-mcp.cjs`**：零依賴 stdio MCP 伺服器，19 個工具（總覽、週行程、行程增改刪、課程進度與週次修改、點子、專案、加入論文、稿件待改、搜尋）。以 App 內建 Electron 執行（`ELECTRON_RUN_AS_NODE=1`），使用者不用裝 Node.js；App 沒開時用 `open -g`（Mac）或直接啟動 exe（Windows）在背景打開。連接埠依序取 `JAVIS_PORT` → `JAVIS_SERVER_FILE`（App 啟動時寫入 `userData/server.json`，結束時刪除）→ 18765。打包時以 `extraResources` 放到 `Resources/mcp/`。
 - **`src/server/modules/agent/`**：`/api/agent/*`，寫入在伺服器端逐筆「讀取 → 修改 → 寫回」並用 zod 驗證；`schedule.ts` 移植自 `web/index.html` 的 `weekItems`／`tRange`。
 - **`src/server/changes.ts`**：Claude 寫入後經 `GET /api/changes`（SSE）通知畫面重新載入。`GET /api/teaching`、`/api/ideas`、`/api/projects/:pid/ms` 多回傳 `_rev`；畫面帶著比「Claude 最後一次寫入」更舊的 `_rev` 存檔時回 409，畫面重新載入並提醒（`web/index.html` 的 `claudeReload`）。沒帶 `_rev` 的請求維持原行為。`_rev` 不寫進檔案。
 - **選單「Claude → 連接 Claude 桌面版…」**（`src/main/desktop.ts`、`src/infrastructure/claude-desktop-config.ts`）：只增改 `mcpServers["javis-studio"]`，先備份為 `claude_desktop_config.json.bak-javis-<時間>`；設定檔壞掉時不修改，改提供「複製設定」。
+- **加入論文**：`POST /api/agent/projects/:pid/papers {src}` 沿用 `resolvePdf`／`savePdf`；先建文獻再下載，失敗時刪掉文獻與資料夾；同 arXiv 編號或同網址不重複加入；`pid=inbox` 時自動建立未分專案。畫面收到 `proj:<pid>` 通知後只併入新文獻（不覆蓋畫面上的既有文獻）。不自動翻譯。
 - **安全**：本機接口加上 Host 檢查（防 DNS rebinding），沿用原本的 Origin 檢查。
 
-驗證（Linux，Node 24.24、Xvfb）：`npm run typecheck` 0 錯誤；`npm test` **90/90**（新增 `agent`、`mcp`、`claude-desktop-config` 測試）；`npm run build` 成功；`npx playwright test` **3/3**（新增 Claude 接口 E2E：以 Electron Node 模式跑 MCP、畫面即時更新、衝突時不蓋掉 Claude 的修改），0 pageerror。
+驗證（Linux，Node 24.24、Xvfb）：`npm run typecheck` 0 錯誤；`npm test` **92/92**（新增 `agent`、`mcp`、`claude-desktop-config` 測試）；`npm run build` 成功；`npx playwright test` **3/3**（新增 Claude 接口 E2E：以 Electron Node 模式跑 MCP、畫面即時更新、衝突時不蓋掉 Claude 的修改），0 pageerror。
 
 尚待：Mac／Windows 打包版上實際連接 Claude 桌面版驗收（CI 的打包版 E2E 會跑到 MCP 測試，但腳本路徑用的是 repo 內的 `mcp/`）。
 
