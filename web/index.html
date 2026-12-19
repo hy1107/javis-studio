@@ -9,15 +9,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/components.css">
 <style>
 /* VOICE: a quiet research notebook, calm and exact, for long sessions.
    IDEA: a Morandi still life of a pipeline: soft grey-toned bubbles resting on warm paper, stages as pale washes.
    PICTURE: the bubble canvas itself, filling the first screen.
    COLOUR and TYPE: warm paper #f4f1ec; dusty blue, sage, mauve, apricot, warm grey for the five bubble kinds; charcoal ink; Noto Serif TC titles, Noto Sans TC body.
    LAYOUT: top bar, chapter tabs, canvas with inspector on the right; stacks below 900px. */
-:root{color-scheme:light;--bg:#f4f1ec;--p1:#faf8f4;--p2:#efebe4;--ln:#e2dcd2;--ln2:#cfc7ba;--ink:#3a3631;--mute:#776f66;--dim:#a39b90;--acc:#b07a5c;--btn:#56606a;
---data:#7d9bb5;--dataF:#e6ecf1;--dataT:#465e73;--process:#8fae9a;--processF:#e6eee8;--processT:#4f6a58;--model:#b59bb8;--modelF:#efe7ef;--modelT:#6f5872;--output:#d29a7a;--outputF:#f5e7de;--outputT:#87553a;--decision:#b8b2a7;--decisionF:#ebe8e3;--decisionT:#625d55;
---ok:#6f9a7c;--warn:#c09a45;--bad:#bf6f5a}
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -576,7 +575,8 @@ window.PJ_loadVendor=(()=>{let p=null;return()=>p||(p=new Promise(res=>{const l=
 <div id="ov" class="ov" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
 
 <script type="module">
-import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer, createPaperShelfRenderer, createTeachingRenderer, mountCanvasNodes, mountInspector, createReaderProgressRenderer, createReaderSideRenderer } from './generated/canvas-toolbar.mjs';
+import { mountToolbar, mountTabs, mountSaveStatus, createHomeProjectGridRenderer, createHomeTrashRenderer, createHomeSectionsRenderer, createIdeasBoardRenderer, createIdeaDetailRenderer, createManuscriptsRenderer, createSubmitRenderer, createWeekStripRenderer, createPaperShelfRenderer, createTeachingRenderer, mountCanvasNodes, mountInspector, createReaderProgressRenderer, createReaderSideRenderer, createDesignSystemRenderer } from './generated/canvas-toolbar.mjs';
+const designSystem=createDesignSystemRenderer();window.openDesignSystem=()=>designSystem.open();
 import { apiJ, apiStore } from './client/projects.mjs';
 import { createHistory, snapshot as snapT, frameOf, inFrame, order } from './features/canvas/model.mjs';
 import { createAutosave } from './features/projects/autosave.mjs';
@@ -1639,11 +1639,14 @@ function openSettings(){closeMenu();const st=claudeSt||{found:false},m=pjModel()
  <div class="blk"><label for="stModel" style="margin-top:0">使用的模型</label><select id="stModel">${[['','Claude Code 的預設模型'],['sonnet','Sonnet（較快）'],['opus','Opus（較強）'],['haiku','Haiku（最快、最省額度）']].map(([v,t])=>`<option value="${v}"${v===m?' selected':''}>${t}</option>`).join('')}</select>
  <p class="hint">找文獻建議用預設或 Opus；AI 建議理由用 Sonnet 就夠了。</p></div>
  <div class="blk"><div class="rh">自動備份<span class="pill none" id="bkPill">讀取中</span></div><div id="bkBody"><p class="hint">讀取中…</p></div></div>
- <div class="blk"><div class="rh">資料位置</div><p class="hint">所有專案都存在這個資料夾，每個專案一個子資料夾。備份時把整個資料夾複製起來即可；刪除的專案會先移到裡面的 <span class="mono">trash</span>。</p><p class="mono" id="stDir" style="font-size:13px;overflow-wrap:anywhere">讀取中…</p><div class="row" id="stRevRow" style="display:none"><button id="stRev">打開資料夾</button></div></div>`);
+ <div class="blk"><div class="rh">資料位置</div><p class="hint">所有專案都存在這個資料夾，每個專案一個子資料夾。備份時把整個資料夾複製起來即可；刪除的專案會先移到裡面的 <span class="mono">trash</span>。</p><p class="mono" id="stDir" style="font-size:13px;overflow-wrap:anywhere">讀取中…</p><div class="row" id="stRevRow" style="display:none"><button id="stRev">打開資料夾</button></div></div>
+ <div class="blk"><div class="rh">設計系統（Design System）</div><p class="hint">檢視 Morandi Paper 色彩 Token、字體排版與共用 React UI 組件展示頁。</p><div class="row"><button id="stDs">開啟組件展示頁</button></div></div>`);
  apiJ('GET','/api/info').then(i=>{const d=$('#stDir');if(d)d.textContent=i.dataDir||'';if(i.canReveal){$('#stRevRow').style.display='';$('#stRev').onclick=()=>apiJ('POST','/api/reveal',{}).catch(()=>{})}}).catch(()=>{const d=$('#stDir');if(d)d.textContent='Javis Studio 資料夾裡的 data'});
  bkRender();
+ $('#stDs').onclick=()=>{closeModal();designSystem.open()};
  $('#stModel').onchange=e=>{try{localStorage.setItem('pj-model',e.target.value)}catch(_){}};$('#stRe').onclick=async e=>{e.target.disabled=true;e.target.textContent='偵測中…';await claudeCheck(true);openSettings()}}
 async function init(){applyZoom();renderAll();$('#empty').innerHTML='<h2>連線中…</h2>';
+ if(location.hash==='#design-system'||new URLSearchParams(location.search).get('ds')==='1')designSystem.open();
  if(LOCAL){downloads=localDownloads;$('#setBtn').style.display='';try{projects=await apiStore.list();store=apiStore}catch(er){$('#empty').innerHTML='<h2>連不到 Javis Studio 伺服器</h2><p>請確認啟動視窗（start.cmd 或 start.sh）還開著。</p>';stat('伺服器沒有回應','bad');return}
   claudeCheck();stat('已連線','ok');setTimeout(bkReminder,4000);renderAll();refreshHome();return}
  const cu=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);

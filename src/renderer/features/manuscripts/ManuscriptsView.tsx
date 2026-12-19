@@ -1,5 +1,22 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  SectionHeader,
+  SegmentedControl,
+  Select,
+  type BadgeTone,
+} from '../../ui/index.ts';
+
+const STAGE_TONE: Record<string, BadgeTone> = {
+  sent: 'info',
+  back: 'accent',
+  revised: 'success',
+  submit: 'mauve',
+};
 
 export interface MsSlide {
   id: string;
@@ -99,10 +116,11 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
   const meetingById = new Map(meetings.map(m => [m.id, m]));
 
   const header = (
-    <div className="shh">
-      <h1>稿件</h1>
-      <span className="hint">正在寫的論文：每個版本、老師在 Word 裡的追蹤修訂、每次討論和要改的地方。</span>
-    </div>
+    <SectionHeader
+      level="page"
+      title="稿件"
+      description="正在寫的論文：每個版本、老師在 Word 裡的追蹤修訂、每次討論和要改的地方。"
+    />
   );
 
   const slidesBar = (
@@ -119,7 +137,7 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
       ) : (
         <span className="hint">把 Google 簡報的進度報告連結放這裡</span>
       )}
-      <button className="ghost" data-ms="sl-new">＋ 加入簡報連結</button>
+      <Button variant="ghost" size="xs" data-ms="sl-new">＋ 加入簡報連結</Button>
     </div>
   );
 
@@ -128,13 +146,13 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
       <div className="sw2">
         {header}
         {slidesBar}
-        <div className="hempty" style={{ marginTop: 20 }}>
-          <h2>建立第一份稿件</h2>
-          <p>例如「博士論文」「期刊投稿版」。之後每次交給老師、老師改回來、自己修訂完，都存一個版本。</p>
-          <div className="act">
-            <button className="pri" data-ms="doc-new">建立稿件</button>
-          </div>
-        </div>
+        <EmptyState
+          variant="boxed"
+          title="建立第一份稿件"
+          description="例如「博士論文」「期刊投稿版」。之後每次交給老師、老師改回來、自己修訂完，都存一個版本。"
+          actions={<Button variant="primary" data-ms="doc-new">建立稿件</Button>}
+          className="mt-5"
+        />
       </div>
     );
   }
@@ -201,10 +219,10 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
           </span>
         </div>
         <span style={{ flex: 1 }} />
-        <button className="ghost" data-ms="doc-edit">改名</button>
-        <button data-ms="tbl" title="上次的意見、你怎麼改的，做成 Word 表格帶去討論">匯出修改對照表</button>
-        <button data-ms="meet-new">＋ 討論紀錄</button>
-        <button className="pri" data-ms="ver-new">＋ 新增版本</button>
+        <Button variant="ghost" data-ms="doc-edit">改名</Button>
+        <Button data-ms="tbl" title="上次的意見、你怎麼改的，做成 Word 表格帶去討論">匯出修改對照表</Button>
+        <Button data-ms="meet-new">＋ 討論紀錄</Button>
+        <Button variant="primary" data-ms="ver-new">＋ 新增版本</Button>
       </div>
 
       <div className="msgrid">
@@ -217,11 +235,13 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
                 const v = item.v;
                 const r = v.rev;
                 return (
-                  <article key={'v-' + v.id} className="msv" data-vid={v.id}>
+                  <Card key={'v-' + v.id} className="msv" padding="sm" data-vid={v.id}>
                     <div className="msvh">
                       <span className="msno">v{v.no}</span>
                       {v.name && <b>{v.name}</b>}
-                      <span className={'mst s-' + v.stage}>{stageLabels[v.stage] || ''}</span>
+                      <Badge tone={STAGE_TONE[v.stage] ?? 'neutral'} className={'mst s-' + v.stage}>
+                        {stageLabels[v.stage] || ''}
+                      </Badge>
                       <span className="hint">{v.date || ''}・{v.scope || '全文'}</span>
                     </div>
                     {v.file && (
@@ -229,11 +249,11 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
                         📄 {v.file.name || ''}
                         <span className="hint">{formatBytes(v.file.size || 0)}</span>
                         {isDesktop && (
-                          <button className="ghost" data-ms="open">
+                          <Button variant="ghost" size="sm" data-ms="open">
                             用 {v.file.ext === 'pdf' ? '預覽程式' : 'Word'} 打開
-                          </button>
+                          </Button>
                         )}
-                        <button className="ghost" data-ms="dl">下載</button>
+                        <Button variant="ghost" size="sm" data-ms="dl">下載</Button>
                       </div>
                     )}
                     {v.link && (
@@ -250,7 +270,7 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
                           追蹤修訂 <b>{r.ins + r.del}</b> 處（新增 {r.ins}・刪除 {r.del}）・批註 <b>{r.cmt}</b> 則
                           {(r.authors || []).length > 0 ? '・' + (r.authors || []).join('、') : ''}
                         </span>
-                        <button data-ms="rev">看老師改了什麼</button>
+                        <Button size="sm" data-ms="rev">看老師改了什麼</Button>
                       </div>
                     ) : null}
                     {v.note && <div className="msnote">{v.note}</div>}
@@ -265,13 +285,13 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
                     )}
                     <div className="row msact">
                       {v.file?.ext === 'docx' && (
-                        <button className="ghost" data-ms="diff">和其他版本比對</button>
+                        <Button variant="ghost" size="sm" data-ms="diff">和其他版本比對</Button>
                       )}
-                      <button className="ghost" data-ms="ver-edit">編輯</button>
+                      <Button variant="ghost" size="sm" data-ms="ver-edit">編輯</Button>
                       <span style={{ flex: 1 }} />
-                      <button className="ghost danger" data-ms="ver-del">刪除</button>
+                      <Button variant="danger" size="sm" className="ghost" data-ms="ver-del">刪除</Button>
                     </div>
-                  </article>
+                  </Card>
                 );
               }
 
@@ -286,7 +306,7 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
               ].filter(Boolean).join('・');
 
               return (
-                <article key={'m-' + m.id} className="msv msm" data-mid={m.id}>
+                <Card key={'m-' + m.id} className="msv msm" padding="sm" dashed data-mid={m.id}>
                   <div className="msvh">
                     <span className="msno m">討論</span>
                     <b>{m.date || ''}</b>
@@ -305,18 +325,18 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
                     <ul className="msits">
                       {linkedTodos.map(t => (
                         <li key={t.id} className={'s-' + t.st}>
-                          <span className="tds">{todoStatusLabels[t.st] || t.st}</span>
+                          <Badge tone="neutral" className="tds">{todoStatusLabels[t.st] || t.st}</Badge>
                           {t.text}
                         </li>
                       ))}
                     </ul>
                   )}
                   <div className="row msact">
-                    <button className="ghost" data-ms="meet-edit">編輯</button>
+                    <Button variant="ghost" size="sm" data-ms="meet-edit">編輯</Button>
                     <span style={{ flex: 1 }} />
-                    <button className="ghost danger" data-ms="meet-del">刪除</button>
+                    <Button variant="danger" size="sm" className="ghost" data-ms="meet-del">刪除</Button>
                   </div>
-                </article>
+                </Card>
               );
             })
           )}
@@ -325,14 +345,15 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
         <aside className="mstodo">
           <div className="mstodoh">
             <h3>待改清單</h3>
-            <div className="seg">
-              <button data-mtf="open" className={todoFilter === 'open' ? 'on' : ''}>
-                未完成 {openTodos.length}
-              </button>
-              <button data-mtf="all" className={todoFilter === 'all' ? 'on' : ''}>
-                全部 {docTodos.length}
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              ariaLabel="待改清單篩選"
+              value={todoFilter}
+              options={[
+                { value: 'open', label: `未完成 ${openTodos.length}`, dataAttrs: { 'data-mtf': 'open' } },
+                { value: 'all', label: `全部 ${docTodos.length}`, dataAttrs: { 'data-mtf': 'all' } },
+              ]}
+            />
           </div>
           {visibleTodos.length === 0 ? (
             <p className="hint">{todoFilter === 'open' ? '沒有未完成的修改。' : '還沒有待改事項。'}</p>
@@ -343,11 +364,11 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
               const doneVer = t.doneIn ? versionById.get(t.doneIn) : undefined;
               return (
                 <div key={t.id} className={'mtd s-' + t.st} data-tdid={t.id}>
-                  <select data-tdst="" aria-label="狀態" className={'s-' + t.st} defaultValue={t.st}>
+                  <Select data-tdst="" selectSize="sm" aria-label="狀態" className={'s-' + t.st} defaultValue={t.st}>
                     {Object.entries(todoStatusLabels).map(([k, v]) => (
                       <option key={k} value={k}>{v}</option>
                     ))}
-                  </select>
+                  </Select>
                   <div className="mtdb" data-ms="td-edit" tabIndex={0}>
                     <div>{t.text}</div>
                     <div className="hint">
@@ -366,7 +387,7 @@ export function ManuscriptsView(props: ManuscriptsViewProps) {
               );
             })
           )}
-          <button className="ghost" data-ms="td-new" style={{ marginTop: 8 }}>＋ 新增待改</button>
+          <Button variant="ghost" size="sm" data-ms="td-new" style={{ marginTop: 8 }}>＋ 新增待改</Button>
         </aside>
       </div>
     </div>

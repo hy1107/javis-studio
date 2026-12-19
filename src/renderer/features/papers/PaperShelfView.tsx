@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, Card, ProgressBar, SectionHeader, SegmentedControl } from '../../ui/index.ts';
 
 export interface ShelfPaperCard {
   id: string;
@@ -49,15 +50,18 @@ export function PaperShelfView({
 
   return (
     <div className="sw2">
-      <div className="shh">
-        <h1>{inbox ? '未分專案' : '論文'}</h1>
-        <span className="hint">
-          {inbox
+      <SectionHeader
+        level="page"
+        title={inbox ? '未分專案' : '論文'}
+        description={
+          inbox
             ? '還沒決定放進哪個專案的論文。之後可以按每篇的「移到…」放進專案。'
-            : '加入 PDF 後會在背景翻譯成繁體中文，可以劃線、寫筆記、問 AI。'}
-        </span>
-        <button id="clipBtn" title="從論文截取的圖表">素材夾</button>
-      </div>
+            : '加入 PDF 後會在背景翻譯成繁體中文，可以劃線、寫筆記、問 AI。'
+        }
+        actions={
+          <Button size="sm" id="clipBtn" title="從論文截取的圖表">素材夾</Button>
+        }
+      />
 
       <div className="shadd" id="shelfAdd" />
 
@@ -67,21 +71,24 @@ export function PaperShelfView({
 
       {totalWithPdf > 0 ? (
         <>
-          <div className="seg">
-            {filters.map(([k, label, n]) => (
-              <button key={k} data-sf={k} className={activeFilter === k ? 'on' : ''}>
-                {label}（{n}）
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="論文閱讀狀態篩選"
+            value={activeFilter}
+            options={filters.map(([k, label, n]) => ({
+              value: k,
+              label: `${label}（${n}）`,
+              dataAttrs: { 'data-sf': k },
+            }))}
+          />
           <div className="ppgrid">
             {cards.length === 0 ? (
               <p className="hint">沒有符合的論文。</p>
             ) : (
               cards.map(c => (
-                <article
+                <Card
                   key={c.id}
                   className="pp"
+                  interactive
                   tabIndex={0}
                   data-read={c.id}
                   aria-label={'閱讀 ' + (c.title || c.key || '')}
@@ -93,20 +100,17 @@ export function PaperShelfView({
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span dangerouslySetInnerHTML={{ __html: c.statusHtml }} />
                     {c.categories.map((cat, idx) => (
-                      <span key={idx} className="ctag">{cat}</span>
+                      <Badge key={idx} tone="mauve">{cat}</Badge>
                     ))}
                   </div>
-                  <div className="pr">
-                    <span className="bar"><i style={{ width: `${c.progressPct}%` }} /></span>
-                    <span>{c.transLabel}</span>
-                  </div>
+                  <ProgressBar value={c.progressPct} label={c.transLabel} style={{ marginTop: 'auto', paddingTop: 6 }} />
                   <div className="row">
-                    <button className="pri" data-read={c.id}>閱讀</button>
-                    <button className="ghost" data-catbtn={c.id}>分類</button>
-                    <button className="ghost" data-cite-btn={c.id}>複製引用</button>
-                    <button className="ghost" data-move={c.id}>移到…</button>
+                    <Button variant="primary" size="sm" data-read={c.id}>閱讀</Button>
+                    <Button variant="ghost" size="sm" data-catbtn={c.id}>分類</Button>
+                    <Button variant="ghost" size="sm" data-cite-btn={c.id}>複製引用</Button>
+                    <Button variant="ghost" size="sm" data-move={c.id}>移到…</Button>
                   </div>
-                </article>
+                </Card>
               ))
             )}
           </div>
@@ -126,7 +130,7 @@ export function PaperShelfView({
                 {r.title}
                 <span className="hint">{'　'}{r.meta}</span>
               </span>
-              <button data-attach={r.id}>附上 PDF</button>
+              <Button size="sm" data-attach={r.id}>附上 PDF</Button>
             </div>
           ))}
         </div>

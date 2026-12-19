@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Badge, Button, Checkbox, Field, Input, SectionHeader, Select, Textarea } from '../../ui/index.ts';
 
 export interface IdeaReadingItem {
   title?: string;
@@ -77,7 +78,7 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
   if (!loaded) {
     return (
       <div className="hsec2">
-        <div className="hh2"><h2>點子與規劃</h2></div>
+        <SectionHeader level="section" title="點子與規劃" />
         <p className="hint">載入中…</p>
       </div>
     );
@@ -90,11 +91,8 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
 
   return (
     <div className="hsec2 ids">
-      <div className="hh2">
-        <h2>點子與規劃</h2>
-        <span className="cnt">{ideas.length} 個</span>
-      </div>
-      <input
+      <SectionHeader level="section" title="點子與規劃" count={`${ideas.length} 個`} />
+      <Input
         id="idQ"
         className="idq"
         placeholder="想到新論文的點子？打一句話按 Enter 存起來"
@@ -118,7 +116,7 @@ export function IdeasBoard({ loaded, ideas, statusLabels, projectNames, truncate
                     {x.desc && <div className="hint">{truncate(x.desc, 70)}</div>}
                     <div className="idm">
                       {(x.tags || []).map((t, idx) => (
-                        <span key={idx} className="idt">{t}</span>
+                        <Badge key={idx} tone="neutral" className="idt">{t}</Badge>
                       ))}
                       {(x.reading || []).length > 0 && (
                         <span className="hint">閱讀 {(x.reading || []).length}</span>
@@ -176,40 +174,41 @@ export function IdeaDetailPage({
 
   return (
     <div className="hw idp">
-      <button className="ghost" data-ia="back">‹ 回到主頁</button>
+      <Button variant="ghost" data-ia="back">‹ 回到主頁</Button>
       <div className="idph2">
-        <input id="iT" className="idti" defaultValue={x.title || ''} placeholder="論文點子的標題" />
-        <select id="iS" aria-label="狀態" defaultValue={x.st}>
+        <Input id="iT" variant="underline" className="idti" defaultValue={x.title || ''} placeholder="論文點子的標題" />
+        <Select id="iS" autoWidth aria-label="狀態" defaultValue={x.st}>
           {Object.entries(statusLabels).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
           ))}
-        </select>
+        </Select>
         {x.st === 'done' && linkedProjectExists ? (
-          <button data-ia="goproj">打開專案</button>
+          <Button data-ia="goproj">打開專案</Button>
         ) : (
-          <button className="pri" data-ia="up">升級成專案</button>
+          <Button variant="primary" data-ia="up">升級成專案</Button>
         )}
-        <button data-ia="nlm">NotebookLM</button>
-        <button className="ghost danger" data-ia="del">刪除</button>
+        <Button data-ia="nlm">NotebookLM</Button>
+        <Button variant="danger" className="ghost" data-ia="del">刪除</Button>
       </div>
 
       <div className="grid2 idmeta">
+        <Field label="一句話描述" htmlFor="iD">
+          <Textarea id="iD" rows={2} placeholder="這篇想做什麼" defaultValue={x.desc || ''} />
+        </Field>
         <div>
-          <label htmlFor="iD">一句話描述</label>
-          <textarea id="iD" rows={2} placeholder="這篇想做什麼" defaultValue={x.desc || ''} />
-        </div>
-        <div>
-          <label htmlFor="iG">標籤（用逗號分開）</label>
-          <input id="iG" defaultValue={(x.tags || []).join('、')} placeholder="例：推薦系統、LLM" />
-          <label htmlFor="iK">來源</label>
-          <div className="row" style={{ margin: 0, flexWrap: 'nowrap' }}>
-            <select id="iK" style={{ width: 150 }} defaultValue={x.src?.kind || ''}>
-              {Object.entries(sourceLabels).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
-            <input id="iKs" defaultValue={x.src?.text || ''} placeholder="例：讀 Kang 2018 時想到" />
-          </div>
+          <Field label="標籤（用逗號分開）" htmlFor="iG">
+            <Input id="iG" defaultValue={(x.tags || []).join('、')} placeholder="例：推薦系統、LLM" />
+          </Field>
+          <Field label="來源" htmlFor="iK">
+            <div className="row" style={{ margin: 0, flexWrap: 'nowrap' }}>
+              <Select id="iK" style={{ width: 150 }} defaultValue={x.src?.kind || ''}>
+                {Object.entries(sourceLabels).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+              <Input id="iKs" defaultValue={x.src?.text || ''} placeholder="例：讀 Kang 2018 時想到" />
+            </div>
+          </Field>
         </div>
       </div>
 
@@ -227,16 +226,15 @@ export function IdeaDetailPage({
               )}
             </div>
             {RQ_FIELDS.map(([k, label, placeholder]) => (
-              <div key={k}>
-                <label htmlFor={'iq-' + k}>{label}</label>
-                <textarea
+              <Field key={k} label={label} htmlFor={'iq-' + k}>
+                <Textarea
                   id={'iq-' + k}
                   data-rq={k}
                   rows={3}
                   placeholder={placeholder}
                   defaultValue={rq[k] || ''}
                 />
-              </div>
+              </Field>
             ))}
             {x.crit && (
               <details className="msai" open>
@@ -271,7 +269,7 @@ export function IdeaDetailPage({
 
           <section className="ids2">
             <div className="idsh"><h3>筆記</h3></div>
-            <textarea
+            <Textarea
               id="iN"
               rows={5}
               placeholder="想法、可能的資料來源、要問老師的事"
@@ -343,11 +341,8 @@ export function IdeaDetailPage({
                         )}
                       </div>
                       <div className="idra">
-                        <label className="chk" style={{ margin: 0 }}>
-                          <input type="checkbox" data-rdone={i} defaultChecked={!!r.done} />
-                          <span>讀過</span>
-                        </label>
-                        <button className="ghost" data-rdel={i} aria-label="移除">×</button>
+                        <Checkbox compact data-rdone={i} defaultChecked={!!r.done} label="讀過" />
+                        <Button variant="ghost" size="xs" data-rdel={i} aria-label="移除">×</Button>
                       </div>
                     </div>
                   );
