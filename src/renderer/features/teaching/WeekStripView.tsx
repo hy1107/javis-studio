@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Button, SectionHeader } from '../../ui/index.ts';
 
 export interface WeekChipItem {
   key: string;
@@ -33,16 +34,21 @@ export function WeekStripView({
   return (
     <div className="hw hdash">
       <div className={'wks' + (isHidden ? ' off' : '')}>
-        <div className="hh2">
-          <h2>本週行程</h2>
-          <span className="cnt">{rangeText}</span>
-          <button className="ghost" data-wk="-" aria-label="上一週">‹</button>
-          {!isCurrentWeek && <button className="ghost" data-wk="0">本週</button>}
-          <button className="ghost" data-wk="+" aria-label="下一週">›</button>
-          {!isDashboard && (
-            <button className="ghost" data-wk="t">{collapsed ? '展開' : '收合'}</button>
-          )}
-        </div>
+        <SectionHeader
+          level="section"
+          title="本週行程"
+          count={rangeText}
+          actions={
+            <>
+              <Button variant="ghost" size="sm" data-wk="-" aria-label="上一週">‹</Button>
+              {!isCurrentWeek && <Button variant="ghost" size="sm" data-wk="0">本週</Button>}
+              <Button variant="ghost" size="sm" data-wk="+" aria-label="下一週">›</Button>
+              {!isDashboard && (
+                <Button variant="ghost" size="sm" data-wk="t">{collapsed ? '展開' : '收合'}</Button>
+              )}
+            </>
+          }
+        />
         {!isHidden && (
           <>
             {chips.length > 0 && (

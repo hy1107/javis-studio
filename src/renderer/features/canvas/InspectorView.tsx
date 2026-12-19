@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
+import { Checkbox, Field, Input, Select, Textarea } from '../../ui/index.ts';
 
 export interface RationaleSectionData {
   isEdge: boolean;
@@ -119,7 +120,7 @@ function RationaleBlock({ data }: { data: RationaleSectionData }) {
           {data.byLabel && data.statusKey !== 'none' ? ' · ' + data.byLabel : ''}
         </span>
       </div>
-      <textarea
+      <Textarea
         data-f="rationale"
         rows={4}
         placeholder={
@@ -177,14 +178,14 @@ function RefsBlock({ data }: { data: RefsSectionData }) {
           ))
         )}
       </div>
-      <select data-act="addref" defaultValue="">
+      <Select data-act="addref" defaultValue="">
         <option value="">＋ 從文獻庫掛上…</option>
         {data.available.map(r => (
           <option key={r.id} value={r.id}>
             {r.key} · {r.shortTitle}
           </option>
         ))}
-      </select>
+      </Select>
       <div className="row">
         <button data-act="find">請 Claude 找文獻</button>
         <button className="ghost" data-act="lib">開啟文獻庫</button>
@@ -224,59 +225,58 @@ export function InspectorView(props: InspectorProps) {
       <div key={'x:' + props.id}>
         <h3>{props.todo ? '待辦' : '文字'}</h3>
         <p className="sub">{props.todo ? '可以在畫布上直接打勾' : '畫布上的註解，不算泡泡'}</p>
-        <label htmlFor="x-text">內容</label>
-        <textarea
-          id="x-text"
-          data-xf="text"
-          rows={5}
-          placeholder={props.todo ? '例：補 ablation 實驗' : '例：這一段要強調 cold-start 的動機'}
-          defaultValue={props.text}
-        />
-        <p className="hint" style={{ margin: '4px 0 0' }}>也可以在畫布上雙擊直接打字。</p>
-        <label>樣式</label>
-        <div className="seg">
-          <button data-xk="note" className={!props.todo ? 'on' : ''}>文字</button>
-          <button data-xk="todo" className={props.todo ? 'on' : ''}>待辦</button>
-        </div>
+        <Field label="內容" htmlFor="x-text" hint="也可以在畫布上雙擊直接打字。">
+          <Textarea
+            id="x-text"
+            data-xf="text"
+            rows={5}
+            placeholder={props.todo ? '例：補 ablation 實驗' : '例：這一段要強調 cold-start 的動機'}
+            defaultValue={props.text}
+          />
+        </Field>
+        <Field label="樣式">
+          <div className="seg">
+            <button data-xk="note" className={!props.todo ? 'on' : ''}>文字</button>
+            <button data-xk="todo" className={props.todo ? 'on' : ''}>待辦</button>
+          </div>
+        </Field>
         {props.todo && (
-          <label className="chk">
-            <input type="checkbox" data-xdone="" defaultChecked={props.done} />
-            已完成
-          </label>
+          <Checkbox data-xdone="" defaultChecked={props.done} label="已完成" />
         )}
-        <label>字級</label>
-        <div className="seg">
-          {props.sizes.map(([k, v]) => (
-            <button key={k} data-xs={k} className={props.size === k ? 'on' : ''}>{v}</button>
-          ))}
-        </div>
-        <label>底色</label>
-        <div className="swatches">
-          {props.colors.map((c, i) => {
-            const style: CSSProperties = {
-              background: i ? c.bg : '#fff',
-              borderColor: i ? c.bd : 'var(--ln2)',
-              ...(i ? {} : { backgroundImage: 'linear-gradient(135deg,transparent 45%,#cfc7ba 45%,#cfc7ba 55%,transparent 55%)' }),
-            };
-            return (
-              <button
-                key={i}
-                data-xc={i}
-                className={props.color === i ? 'on' : ''}
-                style={style}
-                aria-label={c.n}
-                title={c.n}
-              />
-            );
-          })}
-        </div>
-        <label className="chk">
-          <input type="checkbox" data-xai="" defaultChecked={props.ai} />
-          <span>
-            給 AI 寫作時參考<br />
-            <span className="hint">勾選後，這段文字會以「作者註記」放進匯出的寫作指令。</span>
-          </span>
-        </label>
+        <Field label="字級">
+          <div className="seg">
+            {props.sizes.map(([k, v]) => (
+              <button key={k} data-xs={k} className={props.size === k ? 'on' : ''}>{v}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="底色">
+          <div className="swatches">
+            {props.colors.map((c, i) => {
+              const style: CSSProperties = {
+                background: i ? c.bg : '#fff',
+                borderColor: i ? c.bd : 'var(--ln2)',
+                ...(i ? {} : { backgroundImage: 'linear-gradient(135deg,transparent 45%,#cfc7ba 45%,#cfc7ba 55%,transparent 55%)' }),
+              };
+              return (
+                <button
+                  key={i}
+                  data-xc={i}
+                  className={props.color === i ? 'on' : ''}
+                  style={style}
+                  aria-label={c.n}
+                  title={c.n}
+                />
+              );
+            })}
+          </div>
+        </Field>
+        <Checkbox
+          data-xai=""
+          defaultChecked={props.ai}
+          label="給 AI 寫作時參考"
+          description="勾選後，這段文字會以「作者註記」放進匯出的寫作指令。"
+        />
         <div className="blk row">
           <button className="danger" data-act="del">刪除{props.todo ? '待辦' : '文字'}</button>
         </div>
@@ -352,32 +352,36 @@ export function InspectorView(props: InspectorProps) {
           {props.typeName}
           {props.frameTitle ? ' · 區塊：' + props.frameTitle : ''}
         </p>
-        <label htmlFor="f-type">種類</label>
-        <select id="f-type" data-f="type" defaultValue={props.typeKey}>
-          {props.types.map(([k, v]) => (
-            <option key={k} value={k}>{v}</option>
-          ))}
-        </select>
-        <label htmlFor="f-title">名稱</label>
-        <input id="f-title" data-f="title" defaultValue={props.title} placeholder="例：Time Filtering" />
-        <label htmlFor="f-desc">內容描述</label>
-        <textarea id="f-desc" data-f="desc" rows={3} placeholder={props.descPlaceholder} defaultValue={props.desc} />
-        <label htmlFor="f-det">{props.detailLabel}</label>
-        <textarea id="f-det" data-f="detail" rows={2} placeholder={props.detailPlaceholder} defaultValue={props.detail} />
-        <label htmlFor="f-fx">公式（LaTeX，可留空）</label>
-        <textarea
-          id="f-fx"
-          className="mono"
-          data-f="formula"
-          rows={2}
-          placeholder="例：\mathcal{L} = -\log \frac{\exp(s_{pos})}{\sum_j \exp(s_j)}"
-          defaultValue={props.formula}
-        />
+        <Field label="種類" htmlFor="f-type">
+          <Select id="f-type" data-f="type" defaultValue={props.typeKey}>
+            {props.types.map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="名稱" htmlFor="f-title">
+          <Input id="f-title" data-f="title" defaultValue={props.title} placeholder="例：Time Filtering" />
+        </Field>
+        <Field label="內容描述" htmlFor="f-desc">
+          <Textarea id="f-desc" data-f="desc" rows={3} placeholder={props.descPlaceholder} defaultValue={props.desc} />
+        </Field>
+        <Field label={props.detailLabel} htmlFor="f-det">
+          <Textarea id="f-det" data-f="detail" rows={2} placeholder={props.detailPlaceholder} defaultValue={props.detail} />
+        </Field>
+        <Field label="公式（LaTeX，可留空）" htmlFor="f-fx">
+          <Textarea
+            id="f-fx"
+            mono
+            data-f="formula"
+            rows={2}
+            placeholder="例：\mathcal{L} = -\log \frac{\exp(s_{pos})}{\sum_j \exp(s_j)}"
+            defaultValue={props.formula}
+          />
+        </Field>
         {props.typeKey === 'output' && (
-          <>
-            <label htmlFor="f-fig">對應圖表</label>
-            <input id="f-fig" data-f="figure" defaultValue={props.figure} placeholder="例：Table 2、Figure 3" />
-          </>
+          <Field label="對應圖表" htmlFor="f-fig">
+            <Input id="f-fig" data-f="figure" defaultValue={props.figure} placeholder="例：Table 2、Figure 3" />
+          </Field>
         )}
         <RationaleBlock data={props.rationale} />
         <RefsBlock data={props.refs} />
@@ -396,13 +400,15 @@ export function InspectorView(props: InspectorProps) {
           <span className="pill draft">{props.fromTitle}</span>→
           <span className="pill draft">{props.toTitle}</span>
         </div>
-        <label htmlFor="f-kind">連線種類</label>
-        <select id="f-kind" data-f="kind" defaultValue={props.kind}>
-          <option value="flow">流程（實線）</option>
-          <option value="data">資料流（虛線）</option>
-        </select>
-        <label htmlFor="f-lab">流過去的是什麼</label>
-        <input id="f-lab" data-f="label" defaultValue={props.label} placeholder="例：過濾後的互動紀錄" />
+        <Field label="連線種類" htmlFor="f-kind">
+          <Select id="f-kind" data-f="kind" defaultValue={props.kind}>
+            <option value="flow">流程（實線）</option>
+            <option value="data">資料流（虛線）</option>
+          </Select>
+        </Field>
+        <Field label="流過去的是什麼" htmlFor="f-lab">
+          <Input id="f-lab" data-f="label" defaultValue={props.label} placeholder="例：過濾後的互動紀錄" />
+        </Field>
         <RationaleBlock data={props.rationale} />
         <RefsBlock data={props.refs} />
         <div className="blk row">
@@ -417,20 +423,22 @@ export function InspectorView(props: InspectorProps) {
       <div key={'f:' + props.id}>
         <h3>{props.title || '未命名區塊'}</h3>
         <p className="sub">區塊 · 內含 {props.kidsCount} 個泡泡</p>
-        <label htmlFor="f-ft">區塊名稱（階段）</label>
-        <input id="f-ft" data-ff="title" defaultValue={props.title} placeholder="例：Preference Extraction" />
-        <label>顏色</label>
-        <div className="swatches">
-          {props.colors.map((c, i) => (
-            <button
-              key={i}
-              data-fc={i}
-              className={props.color === i ? 'on' : ''}
-              style={{ background: c.bg, borderColor: c.bd }}
-              aria-label={c.n}
-            />
-          ))}
-        </div>
+        <Field label="區塊名稱（階段）" htmlFor="f-ft">
+          <Input id="f-ft" data-ff="title" defaultValue={props.title} placeholder="例：Preference Extraction" />
+        </Field>
+        <Field label="顏色">
+          <div className="swatches">
+            {props.colors.map((c, i) => (
+              <button
+                key={i}
+                data-fc={i}
+                className={props.color === i ? 'on' : ''}
+                style={{ background: c.bg, borderColor: c.bd }}
+                aria-label={c.n}
+              />
+            ))}
+          </div>
+        </Field>
         <p className="hint" style={{ marginTop: 14 }}>
           拖曳區塊左上角的名稱可以整塊移動（裡面的泡泡會一起移動），右下角可以調整大小。匯出時泡泡會標上所屬階段。
         </p>
@@ -447,29 +455,29 @@ export function InspectorView(props: InspectorProps) {
       <h3>這個頁籤</h3>
       <p className="sub">點選泡泡、連線或區塊名稱可以編輯細節</p>
       <div className="grid2" style={{ gridTemplateColumns: '90px minmax(0,1fr)' }}>
-        <div>
-          <label htmlFor="t-sec">章節</label>
-          <input id="t-sec" data-t="sec" defaultValue={props.sec} placeholder="3.1" />
-        </div>
-        <div>
-          <label htmlFor="t-name">頁籤名稱</label>
-          <input id="t-name" data-t="name" defaultValue={props.name} />
-        </div>
+        <Field label="章節" htmlFor="t-sec">
+          <Input id="t-sec" data-t="sec" defaultValue={props.sec} placeholder="3.1" />
+        </Field>
+        <Field label="頁籤名稱" htmlFor="t-name">
+          <Input id="t-name" data-t="name" defaultValue={props.name} />
+        </Field>
       </div>
-      <label htmlFor="t-goal">這一節要寫什麼</label>
-      <textarea
-        id="t-goal"
-        data-g="1"
-        rows={3}
-        placeholder="例：說明資料集與前處理，讓讀者能重現實驗"
-        defaultValue={props.goal}
-      />
-      <label>這一節的進度</label>
-      <div className="seg">
-        {props.statuses.map(([k, v]) => (
-          <button key={k} data-tst={k} className={props.status === k ? 'on' : ''}>{v}</button>
-        ))}
-      </div>
+      <Field label="這一節要寫什麼" htmlFor="t-goal">
+        <Textarea
+          id="t-goal"
+          data-g="1"
+          rows={3}
+          placeholder="例：說明資料集與前處理，讓讀者能重現實驗"
+          defaultValue={props.goal}
+        />
+      </Field>
+      <Field label="這一節的進度">
+        <div className="seg">
+          {props.statuses.map(([k, v]) => (
+            <button key={k} data-tst={k} className={props.status === k ? 'on' : ''}>{v}</button>
+          ))}
+        </div>
+      </Field>
       {props.todoTotal > 0 && (
         <p className="hint" style={{ margin: '8px 0 0' }}>
           這個頁籤的待辦：還有 {props.todoOpen} 項，完成 {props.todoDone} 項。
