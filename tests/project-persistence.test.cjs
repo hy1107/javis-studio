@@ -413,5 +413,7 @@ test('稿件版本、會議記錄和待辦一併寫入專案備份', async () =>
   await request('POST', '/api/backup/set', { dir: join(root, 'writing-backup'), enabled: true });
   const { files } = await request('GET', '/api/backup/history/writing');
   const saved = await request('GET', '/api/backup/file/writing/' + encodeURIComponent(files[0].file));
-  assert.deepEqual(saved.ms, stored);
+  const { _rev, ...onDisk } = stored; // _rev 只用在畫面與伺服器之間，不寫進檔案
+  assert.equal(typeof _rev, 'number');
+  assert.deepEqual(saved.ms, onDisk);
 });

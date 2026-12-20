@@ -8,6 +8,10 @@ files:
   - icon.png
   - web/**/*
 asar: true
+extraResources:
+  - from: mcp
+    to: mcp
+    filter: ['*.cjs']
 mac:
   icon: build/icon.icns
   category: public.app-category.productivity

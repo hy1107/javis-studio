@@ -16,7 +16,12 @@ export async function apiJ(method, url, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(result?.error || '伺服器錯誤 ' + response.status);
+  if (!response.ok) {
+    const error = new Error(result?.error || '伺服器錯誤 ' + response.status);
+    error.status = response.status;
+    error.conflict = !!result?.conflict;
+    throw error;
+  }
   return result;
 }
 

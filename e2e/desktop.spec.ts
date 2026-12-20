@@ -247,3 +247,85 @@ test('桌面核心流程：PDF 閱讀註記、書櫃、教材、稿件版本、�
     } finally { await reopened.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('Claude 接口：MCP 用內建 Electron 執行，修改後畫面即時更新，畫面舊資料不會蓋掉 Claude 的修改', async () => {
+  const { spawn } = await import('node:child_process')
+  const dir = mkdtempSync(join(tmpdir(), 'javis-e2e-mcp-'))
+  const data = join(dir, 'data')
+  const errors: string[] = []
+  const app = await launchDesktop(dir, data)
+  let mcp: ReturnType<typeof spawn> | null = null
+  try {
+    const page = await app.firstWindow()
+    page.on('pageerror', error => { console.error(error.message); errors.push(error.message) })
+    await page.waitForFunction(() => !!(window as any).javis)
+    const request = page.request
+    const api = new URL('/api/', page.url()).href
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const now = new Date(); now.setHours(0, 0, 0, 0)
+    const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+    const start = new Date(mon); start.setDate(mon.getDate() - 7)
+    await request.put(api + 'teaching', { data: {
+      schools: [{ id: 's1', name: '測試大學', color: '#4F7A8C' }],
+      terms: [{ id: 't1', name: '測試學期', start: iso(start), weeks: 18, ss: {}, off: {} }],
+      courses: [{ id: 'c1', name: '機器學習導論', term: 't1', school: 's1', kind: 'weekly', day: 2, start: '09:10', end: '12:00', room: 'LM 301', weeks: {} }],
+      events: [],
+    } })
+    await page.reload()
+    await page.waitForFunction(() => !!(window as any).javis)
+    await page.locator('#hSw [data-hm="teach"]').click()
+    await expect(page.locator('#home')).toContainText('機器學習導論')
+
+    // 1. 真的用 App 內建的 Electron（Node 模式）跑 MCP，並靠 server.json 找到連接埠
+    const electronPath = (await import('electron')).default as unknown as string
+    mcp = spawn(process.env.JAVIS_EXECUTABLE || electronPath, [resolve('mcp/javis-mcp.cjs')], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', JAVIS_SERVER_FILE: join(dir, 'profile', 'server.json'), JAVIS_NO_LAUNCH: '1' },
+      stdio: ['pipe', 'pipe', 'inherit'],
+    })
+    let buf = ''
+    const waiting = new Map<number, (v: any) => void>()
+    mcp.stdout!.setEncoding('utf8')
+    mcp.stdout!.on('data', (s: string) => {
+      buf += s
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); waiting.get(m.id)?.(m) }
+    })
+    let id = 0
+    const rpc = (method: string, params: object) => new Promise<any>(r => { const n = ++id; waiting.set(n, r); mcp!.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n') })
+    const tool = async (name: string, args: object) => {
+      const r = await rpc('tools/call', { name, arguments: args })
+      expect(r.result.isError, r.result.content[0].text).toBe(false)
+      return JSON.parse(r.result.content[0].text)
+    }
+    await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '0' } })
+    const ov = await tool('javis_overview', {})
+    expect(ov.thisWeek.items[0].title).toBe('機器學習導論')
+    expect(ov.thisWeek.items[0].week).toBe(2)
+
+    // 2. Claude 新增行程與修改課程週次 → 開著的畫面自動重新載入
+    await tool('javis_add_event', { kind: 'talk', title: 'Claude 排的演講', date: iso(now), start: '14:00', end: '15:00' })
+    await expect(page.locator('#home')).toContainText('Claude 排的演講')
+    await expect(page.getByText('Claude 更新了教學資料')).toBeVisible()
+    await tool('javis_update_course_week', { courseId: 'c1', week: 2, topic: '決策樹', status: 'ready' })
+    await expect(page.locator('#home')).toContainText('決策樹')
+
+    // 3. 畫面正要存檔時 Claude 也改了 → 畫面不蓋掉 Claude 的修改，並提醒使用者
+    await page.locator('#home [data-tst]').first().selectOption('done')
+    await tool('javis_add_event', { kind: 'meet', title: '衝突時 Claude 加的會議', date: iso(now) })
+    await expect(page.getByText('Claude 剛剛也改了教學資料')).toBeVisible()
+    const t = await (await request.get(api + 'teaching')).json()
+    const titles = t.events.map((e: { title: string }) => e.title)
+    expect(titles).toContain('Claude 排的演講')
+    expect(titles).toContain('衝突時 Claude 加的會議')
+    await expect(page.locator('#home')).toContainText('衝突時 Claude 加的會議')
+
+    // 4. 重新載入後，畫面的修改可以正常存
+    await page.locator('#home [data-tst]').first().selectOption('done')
+    await expect.poll(async () => (await (await request.get(api + 'teaching')).json()).courses[0].weeks['2'].st).toBe('done')
+    expect(errors).toEqual([])
+  } finally {
+    mcp?.kill()
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -68,6 +68,9 @@ export interface HomeSectionsProps {
     projectFilter: string;
     statusFilter: string;
     sort: string;
+    group: string;
+    collapsed: string[];
+    deleting?: string;
     statusLabels: Record<string, string>;
     transLabel: (item: HomePaperItem) => string;
     truncate: (text: string, max: number) => string;
@@ -95,9 +98,109 @@ export interface HomeSectionsProps {
   };
 }
 
+export interface HomePaperGroup {
+  key: string;
+  label: string;
+  items: HomePaperItem[];
+}
+
+const STATUS_ORDER = ['reading', 'unread', 'read'];
+
+/** 把論文依專案、閱讀狀態或年份分組；組內維持傳進來的排序。 */
+export function groupHomePapers(
+  items: HomePaperItem[],
+  mode: string,
+  statusLabels: Record<string, string>,
+): HomePaperGroup[] {
+  if (mode === 'none') return [{ key: 'all', label: '', items }];
+  const map = new Map<string, HomePaperGroup>();
+  for (const x of items) {
+    let key: string;
+    let label: string;
+    if (mode === 'status') {
+      key = 's:' + (x.status || 'unread');
+      label = statusLabels[x.status] || '未讀';
+    } else if (mode === 'year') {
+      const y = String(x.year || '').match(/\d{4}/)?.[0] || '';
+      key = 'y:' + (y || 'none');
+      label = y || '沒有年份';
+    } else {
+      key = x.inbox ? 'p:inbox' : 'p:' + x.pid;
+      label = x.inbox ? '未分專案' : (x.project || '未命名專案');
+    }
+    const g = map.get(key) || { key, label, items: [] };
+    g.items.push(x);
+    map.set(key, g);
+  }
+  const groups = [...map.values()];
+  if (mode === 'status') {
+    groups.sort((a, b) => STATUS_ORDER.indexOf(a.key.slice(2)) - STATUS_ORDER.indexOf(b.key.slice(2)));
+  } else if (mode === 'year') {
+    groups.sort((a, b) => (b.key === 'y:none' ? -1 : a.key === 'y:none' ? 1 : b.key.localeCompare(a.key)));
+  } else {
+    groups.sort((a, b) =>
+      a.key === 'p:inbox' ? 1 : b.key === 'p:inbox' ? -1 : a.label.localeCompare(b.label, 'zh-Hant'));
+  }
+  return groups;
+}
+
 export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] }) {
-  const { all, filtered, projects, query, projectFilter, statusFilter, sort, statusLabels, transLabel, truncate } = data;
+  const {
+    all, filtered, projects, query, projectFilter, statusFilter, sort, group, collapsed, deleting,
+    statusLabels, transLabel, truncate,
+  } = data;
+  const groups = groupHomePapers(filtered, group, statusLabels);
+  const closed = new Set(collapsed);
   const hasInbox = all.some(x => x.inbox);
+
+  function renderRow(x: HomePaperItem) {
+    const t = x.trans || {};
+    const target = t.target || 0;
+    const pc = target && t.state !== 'none' ? Math.round(((t.targetDone || 0) / target) * 100) : 0;
+    const metaText = [truncate(x.authors || '', 60), x.year, x.venue].filter(Boolean).join(' · ');
+    const thumbSrc = x.thumb
+      ? `/api/projects/${encodeURIComponent(x.pid)}/papers/${encodeURIComponent(x.rid)}/thumb`
+      : undefined;
+    return (
+      <div key={x.pid + '|' + x.rid} className="hpr" tabIndex={0} data-hp={x.pid + '|' + x.rid}>
+        <img className="th" alt="" data-thumb={x.pid + '|' + x.rid} src={thumbSrc} />
+        <div>
+          <h3>{x.title || x.key || '未命名論文'}</h3>
+          <div className="mt">
+            {metaText}
+            <span
+              className={'pchip' + (x.inbox ? ' ib' : '')}
+              data-hproj={x.pid}
+              title={x.inbox ? '還沒放進專案' : '打開這個專案的論文頁'}
+            >
+              {x.inbox ? '未分專案' : (
+                <>
+                  <Icon name="folder" size={13} />
+                  {x.project}
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+        <div className="rt">
+          <Badge tone={PAPER_STATUS_TONE[x.status] ?? 'outline'} className={'rstat ' + x.status}>
+            {statusLabels[x.status] || '未讀'}
+          </Badge>
+          <ProgressBar value={pc} style={{ width: 140 }} />
+          <small>{transLabel(x)}</small>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={'danger hpdel' + (deleting === x.pid + '|' + x.rid ? ' sure' : '')}
+            data-hpdel={x.pid + '|' + x.rid}
+            title="刪除這篇論文（PDF、譯文、劃線和筆記一起移除）"
+          >
+            {deleting === x.pid + '|' + x.rid ? '確定刪除？' : '刪除'}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="hsec2">
@@ -125,7 +228,14 @@ export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] 
               <Select id="hpSort" selectSize="sm" autoWidth aria-label="排序" defaultValue={sort}>
                 <option value="opened">最近打開</option>
                 <option value="added">最近加入</option>
+                <option value="year">年份（新到舊）</option>
                 <option value="title">標題</option>
+              </Select>
+              <Select id="hpGroup" selectSize="sm" autoWidth aria-label="分組" defaultValue={group}>
+                <option value="project">依專案分組</option>
+                <option value="status">依閱讀狀態分組</option>
+                <option value="year">依年份分組</option>
+                <option value="none">不分組</option>
               </Select>
             </>
           )
@@ -138,43 +248,19 @@ export function HomePapersSection({ data }: { data: HomeSectionsProps['papers'] 
       ) : filtered.length === 0 ? (
         <p className="hint">沒有符合的論文。</p>
       ) : (
-        filtered.map(x => {
-          const t = x.trans || {};
-          const target = t.target || 0;
-          const pc = target && t.state !== 'none' ? Math.round(((t.targetDone || 0) / target) * 100) : 0;
-          const metaText = [truncate(x.authors || '', 60), x.year, x.venue].filter(Boolean).join(' · ');
-          const thumbSrc = x.thumb
-            ? `/api/projects/${encodeURIComponent(x.pid)}/papers/${encodeURIComponent(x.rid)}/thumb`
-            : undefined;
+        groups.map(g => {
+          const open = group === 'none' || !closed.has(g.key);
+          const rows = open ? g.items.map(renderRow) : null;
+          if (group === 'none') return <div key={g.key}>{rows}</div>;
           return (
-            <div key={x.pid + '|' + x.rid} className="hpr" tabIndex={0} data-hp={x.pid + '|' + x.rid}>
-              <img className="th" alt="" data-thumb={x.pid + '|' + x.rid} src={thumbSrc} />
-              <div>
-                <h3>{x.title || x.key || '未命名論文'}</h3>
-                <div className="mt">
-                  {metaText}
-                  <span
-                    className={'pchip' + (x.inbox ? ' ib' : '')}
-                    data-hproj={x.pid}
-                    title={x.inbox ? '還沒放進專案' : '打開這個專案的論文頁'}
-                  >
-                    {x.inbox ? '未分專案' : (
-                      <>
-                        <Icon name="folder" size={13} />
-                        {x.project}
-                      </>
-                    )}
-                  </span>
-                </div>
-              </div>
-              <div className="rt">
-                <Badge tone={PAPER_STATUS_TONE[x.status] ?? 'outline'} className={'rstat ' + x.status}>
-                  {statusLabels[x.status] || '未讀'}
-                </Badge>
-                <ProgressBar value={pc} style={{ width: 140 }} />
-                <small>{transLabel(x)}</small>
-              </div>
-            </div>
+            <section key={g.key} className={'hpg' + (open ? ' open' : '')}>
+              <button type="button" className="hpgh" data-hpg={g.key} aria-expanded={open}>
+                <span className="car" aria-hidden="true">{open ? '▾' : '▸'}</span>
+                <span className="lb">{g.label}</span>
+                <span className="n">{g.items.length} 篇</span>
+              </button>
+              {rows}
+            </section>
           );
         })
       )}
