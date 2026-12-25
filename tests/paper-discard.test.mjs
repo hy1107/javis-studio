@@ -1,14 +1,14 @@
-'use strict';
+import { Readable } from 'node:stream';
 
-const { test, describe } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { tmpdir } = require('node:os');
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
 
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
-const { openProjects } = require('../src/infrastructure/database/sqlite-projects.ts');
-const { createPaperDiscard, stripRefFromTab } = require('../src/server/modules/papers/discard.ts');
+import { createProjectRepository } from '../src/infrastructure/storage/project-repository.ts';
+import { openProjects } from '../src/infrastructure/database/sqlite-projects.ts';
+import { createPaperDiscard, stripRefFromTab } from '../src/server/modules/papers/discard.ts';
 
 function makeTempDir(t) {
   const dir = fs.mkdtempSync(path.join(tmpdir(), 'pj-discard-'));
@@ -97,13 +97,12 @@ describe('刪除論文', () => {
   });
 
   test('HTTP POST /api/projects/:pid/papers/:rid/discard 同步清理畫布引用並移入垃圾桶', async t => {
-    const { Readable } = require('node:stream');
     const dir = fs.mkdtempSync(path.join(tmpdir(), 'pj-discard-http-'));
     const prevData = process.env.PJ_DATA;
     const prevConf = process.env.PJ_CONF;
     process.env.PJ_DATA = dir;
     process.env.PJ_CONF = dir;
-    const { createServerApp } = require('../main.ts');
+    const { createServerApp } = await import('../main.ts');
     const app = createServerApp();
     const storage = app.initializeStorage();
     t.after(() => {

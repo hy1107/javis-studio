@@ -1,12 +1,11 @@
-'use strict';
 
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { join } = require('node:path');
-const { tmpdir } = require('node:os');
-const { Readable, Writable } = require('node:stream');
-const { createManuscriptHandler } = require('../src/server/modules/manuscripts/routes.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Readable, Writable } from 'node:stream';
+import { createManuscriptHandler } from '../src/server/modules/manuscripts/routes.ts';
 
 const VALID_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,

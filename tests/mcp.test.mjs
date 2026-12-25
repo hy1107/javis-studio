@@ -1,13 +1,14 @@
-'use strict';
 // MCP 伺服器端對端：啟動本機伺服器（node main.ts）＋ 用 stdio 跟 mcp/javis-mcp.cjs 對話
-const assert = require('node:assert/strict');
-const { test, before, after } = require('node:test');
-const { spawn } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const http = require('node:http');
+import assert from 'node:assert/strict';
+import { test, before, after } from 'node:test';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import http from 'node:http';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const root = mkdtempSync(join(tmpdir(), 'javis-mcp-'));
 const PORT = 18000 + Math.floor(Math.random() * 900);
@@ -219,7 +220,6 @@ test('MCP 完整涵蓋行程改刪、點子查詢更新、課程進度、專案�
 });
 
 test('JAVIS_SERVER_FILE 連接埠解析順序（未設定 JAVIS_PORT 時讀取 server.json）', async () => {
-  const { writeFileSync } = require('node:fs');
   const serverFile = join(root, 'server.json');
   writeFileSync(serverFile, JSON.stringify({ port: PORT }));
   const child = spawn(process.execPath, ['-e', `

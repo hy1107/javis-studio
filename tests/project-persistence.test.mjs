@@ -1,16 +1,19 @@
-const assert = require('node:assert/strict');
-const { after, test } = require('node:test');
-const { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { Readable } = require('node:stream');
+import { PDFDocument } from 'pdf-lib';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { claude } from '../src/infrastructure/ai/claude-cli.ts';
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import fs, { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
 
 const root = mkdtempSync(join(tmpdir(), 'javis-projects-'));
 let storage;
 after(() => { storage?.close(); rmSync(root, { recursive: true, force: true }); });
 process.env.PJ_DATA = join(root, 'data');
 process.env.PJ_CONF = root;
-const { handle } = require('../main.ts');
+const { handle, initializeStorage } = await import('../main.ts');
 
 async function request(method, url, body, expectedStatus = 200) {
   const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body ?? {}));
@@ -72,7 +75,7 @@ test('舊專案缺少文獻目錄時仍可讀取，略過暫存檔與損壞的�
 });
 
 test('還原專案時保留同 ID 的新專案', async () => {
-  storage = require('../main.ts').initializeStorage();
+  storage = initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/reused';
   await request('PUT', url + '/meta', { name: '舊版' });
@@ -92,7 +95,7 @@ test('還原專案時保留同 ID 的新專案', async () => {
 });
 
 test('還原無衝突專案沿用原 ID，僅存在於 SQLite 的同 ID 專案也不會被覆蓋', async () => {
-  storage = require('../main.ts').initializeStorage();
+  storage = initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/restore_same';
   await request('PUT', url + '/meta', { name: '原專案' });
@@ -123,7 +126,6 @@ test('還原無衝突專案沿用原 ID，僅存在於 SQLite 的同 ID 專案�
 });
 
 test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () => {
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.setTitle('Reading research papers');
   doc.setAuthor('Alice, Bob and Claire');
@@ -142,9 +144,6 @@ test('上傳 PDF 取得頁數與作者，無效檔案不覆蓋原稿', async () 
 });
 
 test('翻譯失敗三次後停止，自訂重試成功後不重翻已完成頁面', async t => {
-  const { PDFDocument } = require('pdf-lib');
-  const { setImmediate: nextTurn } = require('node:timers/promises');
-  const { claude } = require('../src/infrastructure/ai/claude-cli.ts');
   let attempts = 0;
   t.mock.method(claude, 'runClaude', async (prompt, mode, model, emit) => {
     attempts++;
@@ -236,7 +235,6 @@ test('備份保留綜整變更、略過未變內容，並能讀回歷史版本',
 });
 
 test('論文閱讀紀錄、劃線、問答和擷取資料可讀回，錯誤請求不清空筆記', async () => {
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.addPage();
   const project = '/api/projects/reader';
@@ -272,7 +270,6 @@ test('跨專案複製時解決文獻 ID 和引用代號衝突，保留雙方原�
     await request('PUT', url + '/meta', { name: url });
     await request('PUT', url + '/refs/ref', { key: 'article', title: url });
   }
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.addPage();
   const article = source + '/papers/ref';
@@ -290,7 +287,6 @@ test('跨專案複製時解決文獻 ID 和引用代號衝突，保留雙方原�
 });
 
 test('書櫃更新書目後，可引用到專案並將概念卡加入指定章節', async () => {
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.addPage();
   const { rid } = await request('POST', '/api/books/add?name=book.pdf', Buffer.from(await doc.save()));
@@ -310,7 +306,6 @@ test('書櫃更新書目後，可引用到專案並將概念卡加入指定章�
 });
 
 test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文獻 ID', async t => {
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.addPage();
   const source = '/api/projects/original';
@@ -320,7 +315,6 @@ test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文�
   await request('PUT', source + '/refs/item', { key: 'item' });
   const paper = source + '/papers/item';
   await request('POST', paper + '/pdf', Buffer.from(await doc.save()));
-  const fs = require('node:fs');
   const rename = fs.renameSync;
   const fault = t.mock.method(fs, 'renameSync', (from, to) => {
     if (to === join(process.env.PJ_DATA, 'projects/retrycopy/meta.json')) throw new Error('測試寫入失敗');
@@ -335,7 +329,7 @@ test('複製最後一步寫入失敗時回滾，新一次操作能沿用原文�
 });
 
 test('索引模式下備份與讀回完整章節、文獻', async () => {
-  storage = require('../main.ts').initializeStorage();
+  storage = initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const url = '/api/projects/snapshot';
   await request('PUT', url + '/meta', { name: '快照' });
@@ -386,7 +380,6 @@ test('教學教材備份可還原檔案，並保留課程、行程及點子', as
   await request('DELETE', file);
   assert.equal((await request('POST', '/api/teaching/files/restore')).restored, 1);
   assert.deepEqual(readFileSync(join(process.env.PJ_DATA, 'teaching-files/course/handout.pdf')), content);
-  const { readdirSync } = require('node:fs');
   for (const name of ['教學', '點子']) {
     const directory = join(dir, name);
     const snapshot = readdirSync(directory).find(f => f.endsWith('.json'));

@@ -1,11 +1,12 @@
-'use strict';
+import http from 'node:http';
+import { PDFDocument } from 'pdf-lib';
 // Claude 接口（/api/agent）與變更通知、衝突保護
-const assert = require('node:assert/strict');
-const { after, test } = require('node:test');
-const { mkdtempSync, rmSync, mkdirSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { Readable } = require('node:stream');
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
 
 const root = mkdtempSync(join(tmpdir(), 'javis-agent-'));
 let storage;
@@ -15,9 +16,9 @@ after(() => {
 });
 process.env.PJ_DATA = join(root, 'data');
 process.env.PJ_CONF = root;
-const { handle, initializeStorage } = require('../main.ts');
-const { createChangeHub } = require('../src/server/changes.ts');
-const { weekSchedule, normalizeTeaching, mondayOf, addDays, iso, today } = require('../src/server/modules/agent/schedule.ts');
+const { handle, initializeStorage } = await import('../main.ts');
+const { createChangeHub } = await import('../src/server/changes.ts');
+const { weekSchedule, normalizeTeaching, mondayOf, addDays, iso, today, termRange, currentTerm, parseDate } = await import('../src/server/modules/agent/schedule.ts');
 
 async function request(method, url, body, expectedStatus = 200) {
   const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
@@ -95,7 +96,6 @@ test('修改課程某一週', async () => {
 });
 
 test('schedule 支援舊格式停課週、不定期課程（adhoc/sessions）與邊界學期回退', async () => {
-  const { normalizeTeaching, termRange, currentTerm, weekSchedule, parseDate } = require('../src/server/modules/agent/schedule.ts');
 
   const norm = normalizeTeaching({
     schools: [{ id: 's1', name: '甲大' }],
@@ -217,7 +217,6 @@ test('網址主機名稱不是本機時拒絕（防 DNS rebinding）', async () 
 });
 
 test('畫面重新載入（連線已關）時送通知或 ping 不會讓 App 當掉', async () => {
-  const http = require('node:http');
   const hub = createChangeHub({ heartbeatMs: 20 });
   const srv = http.createServer((req, res) => hub.stream(req, res));
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -244,7 +243,6 @@ test('畫面重新載入（連線已關）時送通知或 ping 不會讓 App 當
 });
 
 test('加入論文：用 arXiv 編號下載 PDF、填上標題作者、不重複加入、下載失敗不留空文獻', async () => {
-  const { PDFDocument } = require('pdf-lib');
   const doc = await PDFDocument.create();
   doc.addPage();
   doc.addPage();
