@@ -94,6 +94,42 @@ test('修改課程某一週', async () => {
   await request('PATCH', '/api/agent/courses/nope/weeks/1', { topic: 'x' }, 404);
 });
 
+test('schedule 支援舊格式停課週、不定期課程（adhoc/sessions）與邊界學期回退', async () => {
+  const { normalizeTeaching, termRange, currentTerm, weekSchedule, parseDate } = require('../src/server/modules/agent/schedule.ts');
+
+  const norm = normalizeTeaching({
+    schools: [{ id: 's1', name: '甲大' }],
+    terms: [{ id: 't1', name: '115-1', start: '2026-09-07', weeks: 16, off: { 2: '中秋連假' } }],
+    courses: [{
+      id: 'c-adhoc', term: 't1', school: 's1', name: '客座工作坊', kind: 'adhoc',
+      sessions: [{ id: 'ses1', date: '2026-09-16', start: '14:00', end: '16:00', room: 'R101', topic: '實作', st: 'todo' }],
+    }],
+    events: [],
+  });
+  assert.equal(norm.terms[0].off['2026-09-14'], '中秋連假');
+  const [from, to] = termRange(norm, norm.terms[0]);
+  assert.ok(from <= to);
+  assert.equal(currentTerm(norm, parseDate('2026-09-16')).id, 't1');
+  assert.equal(currentTerm(norm, parseDate('2028-01-01')).id, 't1');
+
+  const wk = weekSchedule(norm, parseDate('2026-09-16'));
+  const adhocItem = wk.items.find(x => x.courseId === 'c-adhoc');
+  assert.ok(adhocItem);
+  assert.equal(adhocItem.sessionId, 'ses1');
+  assert.equal(adhocItem.topic, '實作');
+
+  const t = await request('GET', '/api/teaching');
+  t.courses.push(norm.courses[0]);
+  await request('PUT', '/api/teaching', t);
+  const patched = await request('PATCH', '/api/agent/courses/c-adhoc/sessions/ses1', {
+    topic: '實作進階', status: 'done',
+  });
+  assert.equal(patched.item.topic, '實作進階');
+  assert.equal(patched.item.status, '已上課');
+  await request('PATCH', '/api/agent/courses/c-adhoc/weeks/1', { topic: 'x' }, 400);
+  await request('PATCH', '/api/agent/courses/c-adhoc/sessions/nope', { topic: 'x' }, 404);
+});
+
 test('點子：新增、補筆記、搜尋', async () => {
   const { idea } = await request('POST', '/api/agent/ideas', { title: '用 LLM 做推薦解釋', tags: ['推薦系統'] });
   await request('PATCH', '/api/agent/ideas/' + idea.ideaId, { appendNote: '參考 P5' });
