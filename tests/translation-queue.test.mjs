@@ -1,7 +1,7 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { setImmediate: nextTurn } = require('node:timers/promises');
-const { createTranslationQueue } = require('../src/server/jobs/translation-queue.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { createTranslationQueue } from '../src/server/jobs/translation-queue.ts';
 
 function page(n) {
   return { pid: 'project', rid: 'paper', n };

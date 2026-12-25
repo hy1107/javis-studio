@@ -1,13 +1,15 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const { tmpdir } = require('node:os');
-const { Readable } = require('node:stream');
-const { setTimeout: delay } = require('node:timers/promises');
-const vm = require('node:vm');
-const { JSDOM } = require('jsdom');
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const web = path.resolve(__dirname, '../web');
 
 async function waitUntil(predicate) {
@@ -24,7 +26,7 @@ test('從首頁建立專案，使用 React 工具列新增、復原泡泡並讀�
   const root = fs.mkdtempSync(path.join(tmpdir(), 'javis-renderer-'));
   process.env.PJ_DATA = root;
   process.env.PJ_CONF = root;
-  const { handle, initializeStorage } = require('../main.ts');
+  const { handle, initializeStorage } = await import('../main.ts');
   const storage = initializeStorage();
   assert.equal(storage.status().mode, 'sqlite');
   const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');

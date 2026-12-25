@@ -1,15 +1,14 @@
-'use strict';
 
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { createSkillsHandler } = require('../src/server/modules/skills/routes.ts');
-const { createNlmHandler, docxBuild, blocksText } = require('../src/server/modules/nlm/routes.ts');
-const { createBackupRoutes } = require('../src/server/modules/backup/routes.ts');
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
-const { writeJSON } = require('../src/infrastructure/storage/json-files.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSkillsHandler } from '../src/server/modules/skills/routes.ts';
+import { createNlmHandler, docxBuild, blocksText } from '../src/server/modules/nlm/routes.ts';
+import { createBackupRoutes } from '../src/server/modules/backup/routes.ts';
+import { createProjectRepository } from '../src/infrastructure/storage/project-repository.ts';
+import { writeJSON } from '../src/infrastructure/storage/json-files.ts';
 
 function makeRes() {
   let code = 0;
@@ -177,7 +176,25 @@ test('nlm handler: 匯出專案、點子與課程之純文字與 docx 素材包�
 
   // sanity check exported helpers
   assert.equal(docxBuild([{ s: 'h1', t: '標題' }]).readUInt32LE(0), 0x04034b50);
-  assert.match(blocksText([{ s: 'h2', t: '章節' }]), /## 章節/);
+  assert.match(blocksText([{ s: 'h2', t: '章節' }, { s: 'li', t: '項目' }, { s: 'q', t: '引文' }]), /## 章節/);
+
+  // 邊界錯誤：不存在的專案／點子／課程與未知類型
+  for (const body of [
+    { kind: 'project', pid: 'missing' },
+    { kind: 'idea', iid: 'missing' },
+    { kind: 'course', cid: 'missing' },
+    { kind: 'unknown' },
+  ]) {
+    reqBody = body;
+    const r = makeRes();
+    await handleNlm({}, r.res, ['api', 'nlm', 'text'], 'POST');
+    assert.equal(r.status, 400);
+    assert.ok(r.body.error);
+  }
+
+  // 未命中的子路徑回 false
+  const unmatched = makeRes();
+  assert.equal(await handleNlm({}, unmatched.res, ['api', 'other'], 'GET'), false);
 });
 
 test('backup routes: status、choose、set、now、history、file 與 reveal', async t => {

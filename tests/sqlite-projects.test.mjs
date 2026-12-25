@@ -1,12 +1,12 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { join } = require('node:path');
-const { tmpdir } = require('node:os');
-const { DatabaseSync } = require('node:sqlite');
-const { openProjects } = require('../src/infrastructure/database/sqlite-projects.ts');
-const { openAndSync, SCHEMA_VERSION } = require('../src/infrastructure/database/project-migration.ts');
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import { openProjects } from '../src/infrastructure/database/sqlite-projects.ts';
+import { openAndSync, SCHEMA_VERSION } from '../src/infrastructure/database/project-migration.ts';
+import { createProjectRepository } from '../src/infrastructure/storage/project-repository.ts';
 
 function setup(t) {
   const data = fs.mkdtempSync(join(tmpdir(), 'javis-index-'));

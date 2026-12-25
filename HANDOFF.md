@@ -1,5 +1,20 @@
 # Javis Studio 2.0.0-beta.3 交接紀錄
 
+## 2026-12-25 · 分支 `test/coverage-hardening`（補齊高風險邊界與核心視圖測試）
+
+- **Electron IPC 安全邊界抽離與單元測試**：自 `src/main/ipc.ts` 抽離純邏輯 `src/main/ipc-handler.ts`（`createDesktopActionHandler`，支援依賴注入），新增 `tests/ipc.test.mjs` 完整驗證無效視窗、子框架、跨來源、非法 URL 拒絕、`info`／`reveal`／`backup`／`nlm` 對話框選取與取消、未知操作拒絕（`src/main/ipc-handler.ts` 達 100% 行／分支／函式覆蓋）。
+- **MCP 工具、Claude CLI 與論文刪除 HTTP 路由測試擴充**：
+  - `tests/mcp.test.cjs` 補齊 `ping`、`-32600` 錯誤處理、行程改刪、點子查詢與追加筆記、課程進度與週次修改、專案詳情、稿件待改增查改、以及 `JAVIS_SERVER_FILE` 連接埠解析順序。
+  - `tests/claude-cli.test.cjs` 補齊 `research` 模式 `tool_use` 事件、登入錯誤中文提示、無結果錯誤、啟動失敗、中斷取消與 `claudeStatus` 快取／失敗分支（`claude-cli.ts` 行覆蓋 68.84% → 80.93%，分支覆蓋 56.86% → 76.54%）。
+  - `tests/paper-discard.test.cjs` 補齊 `POST /api/projects/:pid/papers/:rid/discard` HTTP 路由整合與無效 ID 檢查。
+- **React 核心視圖元件測試**：新增 `tests/renderer-views.test.mjs`，以 JSDOM 涵蓋 `ProjectTabs`、`SaveStatus`、`HomeSections`（依專案／狀態／年份／不分組、收合與刪除確認、書櫃與 Skill）、`PaperShelfView`、`CanvasNodes`、`InspectorView`、`ReaderProgressBar`、`ReaderSideView`（pdf／notes／chat）與 `WeekStripView`。
+- **P2 覆蓋缺口補齊與測試全量 ESM 化**：
+  - 新增 `tests/client-projects.test.mjs`（`web/client/projects.mjs` 達 100% 行／分支／函式覆蓋）；擴充 `tests/skills-nlm-backup.test.mjs`（NLM 邊界錯誤處理）與 `tests/agent.test.mjs`（舊格式停課週與不定期課程 `adhoc`/`sessions`，`schedule.ts` 行覆蓋 87.69% → 96.15%）。
+  - 將 `tests/` 內原本 17 個 `.test.cjs` 測試全數轉換為 `.test.mjs`（ESM，保留 `node:fs`／`node:child_process` default import 與 `mock.method` 相容性），目前共 23 個 `.mjs` 測試檔（0 個 `.cjs`）。
+- **驗證**：`npm run typecheck`（0 錯誤）、`npm test`（**111/111** 通過，行覆蓋率 51.37% → 54.60%，分支覆蓋率 61.73% → 63.85%）、`npm run build`、`npx playwright test`（**3/3**，0 pageerror）皆通過。
+
+---
+
 ## 2026-12-15 · 分支 `feat/paper-delete-grouping`（已合併 `feat/claude-mcp` 與最新 `main` 設計系統）
 
 - **首頁「全部論文」可直接刪除論文**：每列滑過時出現「刪除」，按兩次確認。新增 `POST /api/projects/:pid/papers/:rid/discard`（`src/server/modules/papers/discard.ts`），一次完成拿掉畫布引用、刪除文獻條目、PDF 資料夾移進垃圾桶；任何一步失敗會還原已完成的步驟。原本 `DELETE /papers/:rid` 的搬移邏輯抽成 `trashPaperDir` 共用。

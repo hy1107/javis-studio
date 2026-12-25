@@ -1,9 +1,9 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { writeJSON } = require('../src/infrastructure/storage/json-files.ts');
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeJSON } from '../src/infrastructure/storage/json-files.ts';
 
 test('替換檔案失敗時清除暫存檔並保留原目錄', t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'javis-json-'));

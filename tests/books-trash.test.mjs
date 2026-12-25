@@ -1,15 +1,14 @@
-'use strict';
 
-const { test, describe } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { tmpdir } = require('node:os');
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
 
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
-const { readJSON, writeJSON } = require('../src/infrastructure/storage/json-files.ts');
-const { DEFAULT_TRASH_DAYS, createTrashService } = require('../src/server/modules/trash/service.ts');
-const { BOOKS, createBooksHandler } = require('../src/server/modules/books/routes.ts');
+import { createProjectRepository } from '../src/infrastructure/storage/project-repository.ts';
+import { readJSON, writeJSON } from '../src/infrastructure/storage/json-files.ts';
+import { DEFAULT_TRASH_DAYS, createTrashService } from '../src/server/modules/trash/service.ts';
+import { BOOKS, createBooksHandler } from '../src/server/modules/books/routes.ts';
 
 const DAY_MS = 864e5;
 
