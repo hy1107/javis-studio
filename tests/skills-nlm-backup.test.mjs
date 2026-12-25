@@ -1,15 +1,14 @@
-'use strict';
 
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { createSkillsHandler } = require('../src/server/modules/skills/routes.ts');
-const { createNlmHandler, docxBuild, blocksText } = require('../src/server/modules/nlm/routes.ts');
-const { createBackupRoutes } = require('../src/server/modules/backup/routes.ts');
-const { createProjectRepository } = require('../src/infrastructure/storage/project-repository.ts');
-const { writeJSON } = require('../src/infrastructure/storage/json-files.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSkillsHandler } from '../src/server/modules/skills/routes.ts';
+import { createNlmHandler, docxBuild, blocksText } from '../src/server/modules/nlm/routes.ts';
+import { createBackupRoutes } from '../src/server/modules/backup/routes.ts';
+import { createProjectRepository } from '../src/infrastructure/storage/project-repository.ts';
+import { writeJSON } from '../src/infrastructure/storage/json-files.ts';
 
 function makeRes() {
   let code = 0;

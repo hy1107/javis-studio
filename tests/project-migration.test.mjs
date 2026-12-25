@@ -1,9 +1,9 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { verifyProjectMigration } = require('../src/infrastructure/database/project-migration.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { verifyProjectMigration } from '../src/infrastructure/database/project-migration.ts';
 
 function fixture(t) {
   const root = fs.mkdtempSync(join(tmpdir(), 'javis-sqlite-'));

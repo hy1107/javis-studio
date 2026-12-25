@@ -1,10 +1,10 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { PDFDocument } = require('pdf-lib');
-const { inspectPdf, extractPage } = require('../src/infrastructure/pdf/documents.ts');
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import { inspectPdf, extractPage } from '../src/infrastructure/pdf/documents.ts';
 
 async function createPdf(width) {
   const doc = await PDFDocument.create();

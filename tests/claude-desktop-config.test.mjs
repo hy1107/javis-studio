@@ -1,10 +1,9 @@
-'use strict';
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const { tmpdir } = require('node:os');
-const { claudeConfigPath, mcpEntry, connectState, connectClaude, configSnippet } = require('../src/infrastructure/claude-desktop-config.ts');
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { claudeConfigPath, mcpEntry, connectState, connectClaude, configSnippet } from '../src/infrastructure/claude-desktop-config.ts';
 
 const entry = mcpEntry({ execPath: '/Applications/Javis Studio.app/Contents/MacOS/Javis Studio', script: '/x/mcp/javis-mcp.cjs', serverFile: '/u/server.json' });
 

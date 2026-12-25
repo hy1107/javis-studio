@@ -1,12 +1,11 @@
-'use strict';
 
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { tmpdir } = require('node:os');
-const { Readable, Writable } = require('node:stream');
-const { createTeachingHandler } = require('../src/server/modules/teaching/routes.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { Readable, Writable } from 'node:stream';
+import { createTeachingHandler } from '../src/server/modules/teaching/routes.ts';
 
 function setupDir(t) {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'javis-teaching-'));

@@ -1,17 +1,17 @@
-const { test, mock, after } = require('node:test');
-const assert = require('node:assert/strict');
-const { PassThrough } = require('node:stream');
-const { EventEmitter, once } = require('node:events');
-const fs = require('node:fs');
-const path = require('node:path');
-const childProcess = require('node:child_process');
+import { test, mock, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { EventEmitter, once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import childProcess from 'node:child_process';
 
 process.env.PJ_CLAUDE = 'test-claude';
 let nextCall = 0;
 const spawn = mock.method(childProcess, 'spawn', () => {
   throw new Error('未預期的 CLI 呼叫');
 });
-const { runClaude, claudeStatus } = require('../src/infrastructure/ai/claude-cli.ts');
+import { runClaude, claudeStatus } from '../src/infrastructure/ai/claude-cli.ts';
 after(() => mock.restoreAll());
 
 function simulate(reply) {

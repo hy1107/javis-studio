@@ -1,10 +1,10 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { join } = require('node:path');
-const { tmpdir } = require('node:os');
-const { createSettings } = require('../src/infrastructure/storage/settings.ts');
-const { createBackupService, writeSnapshot } = require('../src/server/modules/backup/service.ts');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createSettings } from '../src/infrastructure/storage/settings.ts';
+import { createBackupService, writeSnapshot } from '../src/server/modules/backup/service.ts';
 
 function setup(t) {
   const root = fs.mkdtempSync(join(tmpdir(), 'javis-backup-'));
