@@ -11,7 +11,7 @@ let nextCall = 0;
 const spawn = mock.method(childProcess, 'spawn', () => {
   throw new Error('未預期的 CLI 呼叫');
 });
-const { runClaude } = require('../src/infrastructure/ai/claude-cli.ts');
+const { runClaude, claudeStatus } = require('../src/infrastructure/ai/claude-cli.ts');
 after(() => mock.restoreAll());
 
 function simulate(reply) {
@@ -69,4 +69,90 @@ test('額度錯誤只回傳一次並提供中文提示', async () => {
   assert.equal(events.length, 1);
   assert.equal(events[0].t, 'error');
   assert.match(events[0].message, /用量到上限/);
+});
+
+test('research 模式發出 tool 事件並處理登入錯誤與無結果錯誤', async () => {
+  simulate((proc, args) => {
+    assert.equal(args[args.indexOf('--tools') + 1], 'WebSearch,WebFetch');
+    assert.equal(args[args.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch');
+    proc.stdout.write(JSON.stringify({
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'text', text: 'skip' },
+          { type: 'tool_use', name: 'WebSearch', input: { query: 'electron 45' } },
+          { type: 'tool_use', name: 'WebFetch', input: { url: 'https://example.com' } },
+        ],
+      },
+    }) + '\n');
+    proc.stdout.write('{"type":"result","subtype":"success","result":"完成"}\n');
+  });
+  const events = [];
+  await runClaude('查資料', 'research', '', event => events.push(event), () => false);
+  assert.deepEqual(events, [
+    { t: 'tool', name: 'WebSearch', detail: 'electron 45' },
+    { t: 'tool', name: 'WebFetch', detail: 'https://example.com' },
+    { t: 'done', text: '完成' },
+  ]);
+
+  simulate(proc => proc.stdout.write('{"type":"result","is_error":true,"result":"Please log in first"}\n'));
+  const authEvents = [];
+  await runClaude('test', 'text', '', event => authEvents.push(event), () => false);
+  assert.equal(authEvents.length, 1);
+  assert.match(authEvents[0].message, /執行 claude 並登入/);
+
+  simulate(proc => proc.stderr.write('unexpected crash'));
+  const crashEvents = [];
+  await runClaude('test', 'text', '', event => crashEvents.push(event), () => false);
+  assert.equal(crashEvents.length, 1);
+  assert.match(crashEvents[0].message, /沒有回傳結果.*unexpected crash/s);
+});
+
+test('取消中斷不發送事件、啟動失敗回傳中文錯誤，且 claudeStatus 檢查版本與快取', async () => {
+  const goneEvents = [];
+  await runClaude('test', 'text', '', event => goneEvents.push(event), () => true);
+  assert.deepEqual(goneEvents, []);
+
+  spawn.mock.mockImplementationOnce(() => {
+    const proc = new EventEmitter();
+    proc.stdin = new PassThrough();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    proc.kill = () => {};
+    process.nextTick(() => proc.emit('error', new Error('ENOENT')));
+    return proc;
+  }, nextCall++);
+  const errEvents = [];
+  await runClaude('test', 'text', '', event => errEvents.push(event), () => false);
+  assert.equal(errEvents.length, 1);
+  assert.match(errEvents[0].message, /無法啟動 Claude Code：ENOENT/);
+
+  spawn.mock.mockImplementationOnce(() => {
+    const proc = new EventEmitter();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    proc.kill = () => {};
+    process.nextTick(() => {
+      proc.stdout.end('2.1.0 (Claude Code)\n');
+      proc.emit('close', 0);
+    });
+    return proc;
+  }, nextCall++);
+  const st1 = await claudeStatus(true);
+  assert.equal(st1.found, true);
+  assert.equal(st1.version, '2.1.0 (Claude Code)');
+  const stCached = await claudeStatus(false);
+  assert.deepEqual(stCached, st1);
+
+  spawn.mock.mockImplementationOnce(() => {
+    const proc = new EventEmitter();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    proc.kill = () => {};
+    process.nextTick(() => proc.emit('close', 1));
+    return proc;
+  }, nextCall++);
+  const stFail = await claudeStatus(true);
+  assert.equal(stFail.found, false);
+  assert.equal(stFail.version, '');
 });

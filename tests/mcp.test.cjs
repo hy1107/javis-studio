@@ -86,8 +86,18 @@ test('initialize 與 tools/list', async () => {
   }
   const old = await rpc('initialize', { protocolVersion: '1999-01-01', capabilities: {} });
   assert.equal(old.result.protocolVersion, '2025-06-18');
+  const pong = await rpc('ping', {});
+  assert.deepEqual(pong.result, {});
   const none = await rpc('resources/list', {});
   assert.equal(none.error.code, -32601);
+
+  const badId = nextId++;
+  mcp.stdin.write(JSON.stringify({ jsonrpc: '1.0', id: badId }) + '\n');
+  const badReq = await new Promise((resolve, reject) => {
+    pending.set(badId, resolve);
+    setTimeout(() => reject(new Error('timeout badReq')), 5000);
+  });
+  assert.equal(badReq.error.code, -32600);
 });
 
 test('透過 MCP 新增行程、點子、待改，畫面收到通知', async () => {
@@ -118,6 +128,109 @@ test('透過 MCP 新增行程、點子、待改，畫面收到通知', async () 
 
   await new Promise(r => setTimeout(r, 100));
   assert.deepEqual([...new Set(events.filter(e => e.by === 'agent').map(e => e.key))].sort(), ['ideas', 'teaching']);
+});
+
+test('MCP 完整涵蓋行程改刪、點子查詢更新、課程進度、專案與稿件待改工具', async () => {
+  const apiReq = (method, path, body) => new Promise((resolve, reject) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const req = http.request({
+      host: '127.0.0.1', port: PORT, method, path,
+      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {},
+    }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+
+  // 行程：新增 → 修改 → 刪除
+  const addedEv = await callTool('javis_add_event', { kind: 'talk', title: '專題演講', date: '2026-12-28', start: '10:00', end: '11:00' });
+  assert.equal(addedEv.isError, false, addedEv.text);
+  const eid = addedEv.json.event.id;
+  const updatedEv = await callTool('javis_update_event', { eventId: eid, title: '專題演講（改）', place: '電資大樓' });
+  assert.equal(updatedEv.isError, false, updatedEv.text);
+  assert.equal(updatedEv.json.event.title, '專題演講（改）');
+  const deletedEv = await callTool('javis_delete_event', { eventId: eid });
+  assert.equal(deletedEv.isError, false, deletedEv.text);
+
+  // 點子：列表 → 詳情 → 追加筆記
+  const ideas = await callTool('javis_list_ideas', { query: '跨語言' });
+  assert.equal(ideas.isError, false, ideas.text);
+  const ideaId = ideas.json[0].ideaId;
+  const ideaDetail = await callTool('javis_get_idea', { ideaId });
+  assert.equal(ideaDetail.isError, false, ideaDetail.text);
+  assert.equal(ideaDetail.json.title, '跨語言推薦');
+  const ideaUpdated = await callTool('javis_update_idea', { ideaId, appendNote: '補充實驗方向' });
+  assert.equal(ideaUpdated.isError, false, ideaUpdated.text);
+  assert.match(ideaUpdated.json.idea.notes, /補充實驗方向/);
+
+  // 課程：先寫入學期與課程，再透過 MCP 列出、取得與修改某一週
+  const seeded = await apiReq('PUT', '/api/teaching', {
+    schools: [{ id: 's1', name: '測試大學' }],
+    terms: [{ id: '115-1', name: '115 上', start: '2026-09-07', weeks: 16 }],
+    courses: [{
+      id: 'c-ai', term: '115-1', name: '機器學習', school: 's1', day: 2, start: '09:10', end: '12:00',
+      weeks: { 1: { topic: '導論', st: 'todo' } },
+    }],
+    events: [],
+  });
+  assert.equal(seeded.status, 200);
+  const courses = await callTool('javis_list_courses', { all: true });
+  assert.equal(courses.isError, false, courses.text);
+  assert.ok(courses.json.courses.some(c => c.courseId === 'c-ai'));
+  const course = await callTool('javis_get_course', { courseId: 'c-ai' });
+  assert.equal(course.isError, false, course.text);
+  assert.equal(course.json.name, '機器學習');
+  const patchedWeek = await callTool('javis_update_course_week', {
+    courseId: 'c-ai', week: 1, topic: '導論與評量', status: 'ready',
+  });
+  assert.equal(patchedWeek.isError, false, patchedWeek.text);
+  assert.equal(patchedWeek.json.item.topic, '導論與評量');
+
+  // 專案與稿件待改：建立專案與稿件，再由 MCP 列出專案、讀詳情、新增／列出／更新待改
+  await apiReq('PUT', '/api/projects/p-mcp/meta', { name: 'MCP 測試專案', tabs: [{ id: 't1', name: '研究脈絡' }] });
+  await apiReq('PUT', '/api/projects/p-mcp/ms', {
+    docs: [{ id: 'd1', title: '初稿' }], versions: [], meetings: [], todos: [], slides: [],
+  });
+  const projs = await callTool('javis_list_projects');
+  assert.equal(projs.isError, false, projs.text);
+  assert.ok(projs.json.some(p => p.projectId === 'p-mcp'));
+  const projDetail = await callTool('javis_get_project', { projectId: 'p-mcp' });
+  assert.equal(projDetail.isError, false, projDetail.text);
+  assert.equal(projDetail.json.name, 'MCP 測試專案');
+
+  const todoAdded = await callTool('javis_add_todo', {
+    projectId: 'p-mcp', docId: 'd1', text: '補齊消融實驗', section: '4.2', due: '2026-12-30',
+  });
+  assert.equal(todoAdded.isError, false, todoAdded.text);
+  const todoId = todoAdded.json.todo.todoId;
+  const todos = await callTool('javis_list_todos', { includeClosed: false });
+  assert.equal(todos.isError, false, todos.text);
+  const todoList = Array.isArray(todos.json) ? todos.json : todos.json.todos;
+  assert.ok(todoList.some(t => t.todoId === todoId));
+  const todoDone = await callTool('javis_update_todo', {
+    projectId: 'p-mcp', todoId, status: 'done', reply: '已補完表格',
+  });
+  assert.equal(todoDone.isError, false, todoDone.text);
+  assert.equal(todoDone.json.todo.status, 'done');
+});
+
+test('JAVIS_SERVER_FILE 連接埠解析順序（未設定 JAVIS_PORT 時讀取 server.json）', async () => {
+  const { writeFileSync } = require('node:fs');
+  const serverFile = join(root, 'server.json');
+  writeFileSync(serverFile, JSON.stringify({ port: PORT }));
+  const child = spawn(process.execPath, ['-e', `
+    delete process.env.JAVIS_PORT;
+    const m = require(${JSON.stringify(join(ROOT, 'mcp/javis-mcp.cjs'))});
+    m.tools.find(t => t.name === 'javis_overview').run({}).then(r => console.log('OK ' + r.today), e => console.log('ERR ' + e.message));
+  `], { env: { ...process.env, JAVIS_PORT: '', JAVIS_SERVER_FILE: serverFile, JAVIS_NO_LAUNCH: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  child.stdout.on('data', d => { out += d; });
+  await new Promise(r => child.on('exit', r));
+  assert.match(out, /^OK \d{4}-\d{2}-\d{2}/);
 });
 
 test('App 沒開時回清楚的錯誤（測試環境不自動開 App）', async () => {

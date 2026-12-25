@@ -95,4 +95,52 @@ describe('刪除論文', () => {
     assert.deepEqual(projects.getItem('p1', 'tabs', 't1'), before);
     assert.equal(fs.existsSync(path.join(paper, 'paper.pdf')), true);
   });
+
+  test('HTTP POST /api/projects/:pid/papers/:rid/discard 同步清理畫布引用並移入垃圾桶', async t => {
+    const { Readable } = require('node:stream');
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'pj-discard-http-'));
+    const prevData = process.env.PJ_DATA;
+    const prevConf = process.env.PJ_CONF;
+    process.env.PJ_DATA = dir;
+    process.env.PJ_CONF = dir;
+    const { createServerApp } = require('../main.ts');
+    const app = createServerApp();
+    const storage = app.initializeStorage();
+    t.after(() => {
+      storage.close();
+      if (prevData === undefined) delete process.env.PJ_DATA;
+      else process.env.PJ_DATA = prevData;
+      if (prevConf === undefined) delete process.env.PJ_CONF;
+      else process.env.PJ_CONF = prevConf;
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const reqJson = async (method, url, body) => {
+      const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
+      Object.assign(req, { url, method, headers: { host: '127.0.0.1:8765' } });
+      let status = 200;
+      let raw = '';
+      await app.handle(req, {
+        writeHead(code) { status = code; },
+        end(bytes) { raw = bytes ? String(bytes) : ''; },
+      });
+      return { status, json: raw ? JSON.parse(raw) : null };
+    };
+
+    await reqJson('PUT', '/api/projects/p1/meta', { name: 'HTTP 測試', tabs: [{ id: 't1', name: 'A' }] });
+    await reqJson('PUT', '/api/projects/p1/refs/r1', { key: 'k1', title: 'Paper 1' });
+    await reqJson('PUT', '/api/projects/p1/tabs/t1', { name: 'A', nodes: [{ id: 'n1', refs: ['r1'] }], edges: [] });
+    const paperDir = path.join(dir, 'projects', 'p1', 'papers', 'r1');
+    fs.mkdirSync(paperDir, { recursive: true });
+    fs.writeFileSync(path.join(paperDir, 'original.pdf'), '%PDF-1.4');
+
+    const res = await reqJson('POST', '/api/projects/p1/papers/r1/discard');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json, { ok: true, unlinked: 1 });
+    assert.equal(fs.existsSync(paperDir), false);
+    assert.equal(fs.readdirSync(path.join(dir, 'trash')).length, 1);
+
+    const bad = await reqJson('POST', '/api/projects/p1/papers/bad..id/discard');
+    assert.equal(bad.status, 404);
+  });
 });
